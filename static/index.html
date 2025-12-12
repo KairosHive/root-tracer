@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Root Tracer - Etymology Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0a0502 0%, #1a0f0a 100%);
+            font-family: 'Georgia', serif;
+        }
+        #root-vis-container {
+            background: radial-gradient(circle at center, #0f0905 0%, #0a0502 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-100">
+    <div class="container mx-auto px-4 py-8 max-w-7xl">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-5xl font-bold text-amber-500 mb-2 font-serif tracking-wider">
+                ROOT TRACER
+            </h1>
+            <p class="text-amber-800/60 text-sm uppercase tracking-[0.3em]">
+                The Mycelium of Language
+            </p>
+        </div>
+
+        <!-- Input Area -->
+        <div class="bg-slate-950 border border-amber-700/30 rounded-2xl p-6 mb-6 shadow-[0_0_60px_rgba(180,83,9,0.15)]">
+            <textarea 
+                id="text-input" 
+                class="w-full h-32 bg-slate-900/80 border border-amber-700/30 text-amber-100 rounded-lg p-4 focus:outline-none focus:border-amber-500 resize-none font-serif"
+                placeholder="Enter your text here to trace its etymological roots..."
+            ></textarea>
+            
+            <!-- Controls -->
+            <div class="flex justify-between items-center mt-4">
+                <div class="flex gap-4 items-center">
+                    <div>
+                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">Depth</label>
+                        <select id="root-depth-select" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-xs uppercase tracking-widest rounded px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer">
+                            <option value="standard" selected>Standard (Latin/Germanic)</option>
+                            <option value="deep">Deep Roots (PIE/Greek)</option>
+                            <option value="multi-layer">Multi-Layer (Expandable)</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">LLM Mode</label>
+                        <select id="llm-mode" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-xs uppercase tracking-widest rounded px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer">
+                            <option value="gemini" selected>Gemini</option>
+                            <option value="ollama">Ollama</option>
+                            <option value="huggingface">HuggingFace</option>
+                        </select>
+                    </div>
+                    
+                    <div id="expand-all-container" class="hidden">
+                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">Multi-Layer Options</label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="expand-all-checkbox" class="w-4 h-4 bg-slate-900/80 border border-amber-700/30 rounded cursor-pointer">
+                            <span class="text-xs text-amber-500 uppercase tracking-widest">Expand All</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <button id="trace-btn" class="px-6 py-2 bg-amber-900/30 hover:bg-amber-900/50 text-amber-400 border border-amber-700/30 rounded-lg text-sm uppercase tracking-widest transition-colors font-bold">
+                    Trace Roots
+                </button>
+            </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex justify-center gap-3 text-[10px] uppercase tracking-wider font-bold mb-4 flex-wrap">
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f87171]"></span> Latin</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#60a5fa]"></span> Greek</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#4ade80]"></span> Germanic</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#a855f7]"></span> Slavic</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#22d3ee]"></span> Baltic</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#10b981]"></span> Celtic</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#c084fc]"></span> PIE</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#fb923c]"></span> Romance</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f472b6]"></span> Semitic</div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#a78bfa]"></span> Indo-Iranian</div>
+        </div>
+
+        <!-- Amphibian Button -->
+        <div class="flex justify-center mb-4">
+            <button id="amphibian-btn" class="px-4 py-2 bg-teal-900/30 hover:bg-teal-900/50 text-teal-400 border border-teal-700/30 rounded-lg text-xs uppercase tracking-widest transition-colors flex items-center gap-2 disabled:opacity-50">
+                <span>Find Amphibians</span>
+                <span class="text-[10px] opacity-60">(Connect Roots)</span>
+            </button>
+        </div>
+
+        <!-- Visualization Container -->
+        <div id="root-vis-container" class="bg-[#0a0502] rounded-2xl border border-amber-900/20 overflow-hidden relative" style="height: 70vh;">
+            <div id="root-loading" class="absolute inset-0 flex items-center justify-center text-amber-700 text-lg hidden">
+                <span class="animate-pulse">Digging for roots...</span>
+            </div>
+            
+            <!-- Tooltip -->
+            <div id="root-tooltip" class="absolute z-10 pointer-events-none bg-slate-900/95 border border-amber-500/30 p-3 rounded-lg shadow-xl text-xs max-w-[250px] hidden backdrop-blur-sm transition-opacity duration-200"></div>
+            
+            <div id="root-content" class="w-full h-full">
+                <div class="flex items-center justify-center h-full text-amber-800/40 text-lg">
+                    Enter text above and click "Trace Roots" to begin
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration - Change this to your Railway backend URL
+        const API_BASE_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+            ? 'http://127.0.0.1:8080'  // Local development
+            : 'https://root-tracer-production.up.railway.app';  // REPLACE WITH YOUR RAILWAY URL
+        
+        let currentRoots = [];
+        let currentNodes = [];
+        let currentLinks = [];
+        let nodeSet = new Set();
+        let deeperRootsMap = {}; // Store deeper roots for multi-layer mode
+        let isMultiLayer = false;
+        let expandedRoots = new Set(); // Track which roots have been expanded
+        let currentSimulation = null; // Store current simulation
+        
+        // Show/hide expand all option based on depth
+        document.getElementById('root-depth-select').addEventListener('change', function(e) {
+            const expandAllContainer = document.getElementById('expand-all-container');
+            if (e.target.value === 'multi-layer') {
+                expandAllContainer.classList.remove('hidden');
+            } else {
+                expandAllContainer.classList.add('hidden');
+            }
+        });
+        
+        // Handle Expand All checkbox toggle
+        document.getElementById('expand-all-checkbox').addEventListener('change', function(e) {
+            if (!isMultiLayer || currentRoots.length === 0) return;
+            
+            if (e.target.checked) {
+                // Expand all roots at once without re-rendering each time
+                console.log('Expanding all roots');
+                const newNodes = [];
+                const newLinks = [];
+                
+                currentRoots.forEach(r => {
+                    if (deeperRootsMap[r.root] && !expandedRoots.has(r.root)) {
+                        expandedRoots.add(r.root);
+                        const parentNode = currentNodes.find(n => n.id === `root_${r.root}`);
+                        if (!parentNode) return;
+                        
+                        const deeperRoots = deeperRootsMap[r.root];
+                        deeperRoots.forEach((dr, idx) => {
+                            const deeperId = `deeper_${r.root}_${dr.root}`;
+                            if (!nodeSet.has(deeperId)) {
+                                const angle = (Math.PI * 2 * idx) / deeperRoots.length;
+                                const offsetRadius = 80;
+                                
+                                const newNode = {
+                                    id: deeperId,
+                                    label: dr.root,
+                                    type: 'deeper',
+                                    meaning: dr.meaning,
+                                    family: dr.family,
+                                    color: getFamilyColor(dr.family),
+                                    x: (parentNode.x || 0) + Math.cos(angle) * offsetRadius,
+                                    y: (parentNode.y || 0) + Math.sin(angle) * offsetRadius,
+                                    vx: 0,
+                                    vy: 0
+                                };
+                                
+                                const textLength = newNode.label ? newNode.label.length : 5;
+                                newNode.textWidth = textLength * 5.5;
+                                newNode.collisionRadius = Math.max(8, newNode.textWidth / 2);
+                                
+                                currentNodes.push(newNode);
+                                newNodes.push(newNode);
+                                nodeSet.add(deeperId);
+                                
+                                const newLink = {
+                                    source: `root_${r.root}`,
+                                    target: deeperId,
+                                    type: 'deeper'
+                                };
+                                currentLinks.push(newLink);
+                                newLinks.push(newLink);
+                            }
+                        });
+                    }
+                });
+                
+                console.log('Added nodes:', newNodes.length, 'Added links:', newLinks.length);
+                
+                // Single re-render for all expansions with position preservation
+                if (newNodes.length > 0 && currentSimulation) {
+                    // CRITICAL: Store all current positions before any changes
+                    const positionBackup = {};
+                    currentNodes.forEach(n => {
+                        if (n.x !== undefined && n.y !== undefined) {
+                            positionBackup[n.id] = { x: n.x, y: n.y, vx: n.vx || 0, vy: n.vy || 0 };
+                        }
+                    });
+                    
+                    console.log('Expand All - Position backup:', Object.keys(positionBackup).length, 'nodes');
+                    
+                    // Stop current simulation
+                    currentSimulation.stop();
+                    
+                    // Restore positions to all nodes
+                    currentNodes.forEach(n => {
+                        if (positionBackup[n.id]) {
+                            n.x = positionBackup[n.id].x;
+                            n.y = positionBackup[n.id].y;
+                            n.vx = positionBackup[n.id].vx;
+                            n.vy = positionBackup[n.id].vy;
+                        }
+                    });
+                    
+                    // Store current transform
+                    const svg = d3.select("#root-content svg");
+                    let currentTransform = d3.zoomTransform(svg.node());
+                    
+                    const content = document.getElementById('root-content');
+                    content.innerHTML = '';
+                    renderGraph(currentNodes, currentLinks);
+                    
+                    // Restore zoom transform
+                    setTimeout(() => {
+                        const newSvg = d3.select("#root-content svg");
+                        if (!newSvg.empty()) {
+                            newSvg.call(d3.zoom().transform, currentTransform);
+                        }
+                    }, 50);
+                }
+            } else {
+                // Collapse all roots
+                console.log('Collapsing all roots');
+                const rootsToCollapse = Array.from(expandedRoots);
+                rootsToCollapse.forEach(rootLabel => {
+                    collapseRoot(rootLabel);
+                });
+            }
+        });
+
+        // Helper to get color by family
+        const getFamilyColor = (family) => {
+            if (!family) return "#78716c";
+            const f = family.toLowerCase();
+            // Romance
+            if (f.includes('latin') && !f.includes('proto')) return "#f87171";
+            if (f.includes('french') || f.includes('romance')) return "#fb923c";
+            if (f.includes('italian')) return "#fca5a5";
+            if (f.includes('spanish') || f.includes('portuguese')) return "#f97316";
+            // Greek
+            if (f.includes('greek') && !f.includes('proto')) return "#60a5fa";
+            if (f.includes('hellenic')) return "#60a5fa";
+            // Germanic
+            if (f.includes('german') && !f.includes('proto')) return "#4ade80";
+            if (f.includes('gothic')) return "#4ade80";
+            if (f.includes('english') && f.includes('old')) return "#facc15";
+            if (f.includes('anglo')) return "#facc15";
+            if (f.includes('norse') || f.includes('scandinavian')) return "#86efac";
+            if (f.includes('dutch') || f.includes('frisian')) return "#a3e635";
+            // Slavic
+            if (f.includes('slavic') && f.includes('proto')) return "#9333ea";
+            if (f.includes('church slavonic')) return "#a855f7";
+            if (f.includes('russian') || f.includes('east slavic')) return "#c084fc";
+            if (f.includes('polish') || f.includes('czech') || f.includes('slovak') || f.includes('west slavic')) return "#d8b4fe";
+            if (f.includes('serbian') || f.includes('croatian') || f.includes('bulgarian') || f.includes('south slavic')) return "#e9d5ff";
+            if (f.includes('slavic')) return "#a855f7";
+            // Baltic
+            if (f.includes('baltic') && f.includes('proto')) return "#0891b2";
+            if (f.includes('lithuanian') || f.includes('latvian')) return "#06b6d4";
+            if (f.includes('baltic')) return "#22d3ee";
+            // Celtic
+            if (f.includes('celtic') && f.includes('proto')) return "#059669";
+            if (f.includes('irish') || f.includes('gaelic') || f.includes('welsh') || f.includes('breton')) return "#10b981";
+            if (f.includes('celtic')) return "#14b8a6";
+            // Indo-Iranian
+            if (f.includes('sanskrit') || f.includes('vedic')) return "#a78bfa";
+            if (f.includes('persian') || f.includes('farsi') || f.includes('avestan')) return "#e879f9";
+            if (f.includes('hindi') || f.includes('urdu') || f.includes('indo-aryan')) return "#f0abfc";
+            if (f.includes('indo-iranian') && f.includes('proto')) return "#9333ea";
+            // Proto-Indo-European
+            if (f.includes('pie') || (f.includes('proto') && f.includes('indo-european'))) return "#c084fc";
+            if (f.includes('proto-germanic')) return "#4ade80";
+            // Semitic
+            if (f.includes('proto-semitic')) return "#ec4899";
+            if (f.includes('hebrew')) return "#f472b6";
+            if (f.includes('arabic')) return "#fb7185";
+            if (f.includes('aramaic')) return "#f9a8d4";
+            if (f.includes('phoenician')) return "#f59e0b";
+            if (f.includes('akkadian')) return "#ec4899";
+            // Uralic
+            if (f.includes('proto-uralic') || f.includes('proto-finno')) return "#0284c7";
+            if (f.includes('finnish') || f.includes('hungarian') || f.includes('uralic') || f.includes('estonian')) return "#0ea5e9";
+            // Turkic
+            if (f.includes('proto-turkic')) return "#7c3aed";
+            if (f.includes('turkish') || f.includes('turkic') || f.includes('tatar')) return "#8b5cf6";
+            // Dravidian
+            if (f.includes('proto-dravidian')) return "#b91c1c";
+            if (f.includes('tamil') || f.includes('telugu') || f.includes('dravidian')) return "#dc2626";
+            // Sino-Tibetan
+            if (f.includes('chinese') || f.includes('sino-tibetan') || f.includes('tibetan')) return "#ea580c";
+            // Other ancient
+            if (f.includes('sumerian')) return "#ec4899";
+            if (f.includes('egyptian')) return "#fbbf24";
+            // Afro-Asiatic
+            if (f.includes('berber') || f.includes('cushitic')) return "#f97316";
+            // Kartvelian
+            if (f.includes('georgian') || f.includes('kartvelian')) return "#84cc16";
+            // Japonic
+            if (f.includes('japanese') || f.includes('japonic')) return "#f43f5e";
+            // Austronesian
+            if (f.includes('austronesian') || f.includes('malay') || f.includes('tagalog')) return "#14b8a6";
+            // Armenian
+            if (f.includes('armenian')) return "#f59e0b";
+            // Albanian
+            if (f.includes('albanian')) return "#06b6d4";
+            // Default
+            return "#fbbf24";
+        };
+
+        // Main trace function
+        async function traceRoots() {
+            const text = document.getElementById('text-input').value.trim();
+            if (text.length < 5) {
+                alert("Please enter more text to trace roots.");
+                return;
+            }
+
+            const llmMode = document.getElementById('llm-mode').value;
+            const depth = document.getElementById('root-depth-select').value;
+            
+            const loading = document.getElementById('root-loading');
+            const content = document.getElementById('root-content');
+            
+            loading.classList.remove('hidden');
+            content.innerHTML = '';
+            
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/trace_roots`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text, llm_mode: llmMode, depth: depth })
+                });
+                
+                if (!res.ok) throw new Error("Trace failed");
+                const data = await res.json();
+                currentRoots = data.roots || [];
+                const compounds = data.compounds || [];
+                isMultiLayer = (depth === 'multi-layer');
+                deeperRootsMap = {};
+                expandedRoots.clear();
+                
+                // Store deeper roots for multi-layer mode
+                if (isMultiLayer && data.roots) {
+                    data.roots.forEach(r => {
+                        if (r.deeper_roots && r.deeper_roots.length > 0) {
+                            deeperRootsMap[r.root] = r.deeper_roots;
+                        }
+                    });
+                }
+                
+                loading.classList.add('hidden');
+                
+                if (currentRoots.length === 0) {
+                    content.innerHTML = '<div class="flex items-center justify-center h-full text-amber-800">No roots found. Try different text.</div>';
+                    return;
+                }
+                
+                // Build graph data
+                currentNodes = [];
+                currentLinks = [];
+                nodeSet = new Set();
+                
+                // Create a set of compound word labels for filtering
+                const compoundWords = new Set(compounds.map(c => c.word.toLowerCase()));
+
+                currentRoots.forEach(r => {
+                    const rootId = `root_${r.root}`;
+                    if (!nodeSet.has(rootId)) {
+                        currentNodes.push({ 
+                            id: rootId, 
+                            label: r.root, 
+                            type: 'root', 
+                            meaning: r.meaning, 
+                            family: r.family,
+                            ancestor: r.ancestor,
+                            color: getFamilyColor(r.family)
+                        });
+                        nodeSet.add(rootId);
+                    }
+
+                    (r.in_poem || []).forEach(w => {
+                        // Skip if this word is a compound word (will be added separately)
+                        if (compoundWords.has(w.toLowerCase())) return;
+                        
+                        const wordId = `word_${w}`;
+                        if (!nodeSet.has(wordId)) {
+                            currentNodes.push({ id: wordId, label: w, type: 'poem', parentColor: getFamilyColor(r.family) });
+                            nodeSet.add(wordId);
+                        }
+                        currentLinks.push({ source: rootId, target: wordId, type: 'strong' });
+                    });
+
+                    (r.cousins || []).forEach(c => {
+                        // Skip if this word is a compound word
+                        if (compoundWords.has(c.toLowerCase())) return;
+                        
+                        const cousinId = `cousin_${c}`;
+                        if (!nodeSet.has(cousinId)) {
+                            currentNodes.push({ id: cousinId, label: c, type: 'cousin', parentColor: getFamilyColor(r.family) });
+                            nodeSet.add(cousinId);
+                        }
+                        currentLinks.push({ source: rootId, target: cousinId, type: 'weak' });
+                    });
+                });
+
+                // Connect roots of the same family
+                for (let i = 0; i < currentRoots.length; i++) {
+                    for (let j = i + 1; j < currentRoots.length; j++) {
+                        if (currentRoots[i].family && currentRoots[j].family && currentRoots[i].family === currentRoots[j].family) {
+                            currentLinks.push({ 
+                                source: `root_${currentRoots[i].root}`, 
+                                target: `root_${currentRoots[j].root}`, 
+                                type: 'family' 
+                            });
+                        }
+                    }
+                }
+
+                // Add compound words (words with multiple roots from different families)
+                compounds.forEach(comp => {
+                    const compId = `compound_${comp.word}`;
+                    if (!nodeSet.has(compId)) {
+                        currentNodes.push({ 
+                            id: compId, 
+                            label: comp.word, 
+                            type: 'compound', 
+                            explanation: comp.explanation,
+                            compoundRoots: comp.roots
+                        });
+                        nodeSet.add(compId);
+                        
+                        // Connect to each root
+                        comp.roots.forEach(rootName => {
+                            const rootId = `root_${rootName}`;
+                            if (nodeSet.has(rootId)) {
+                                currentLinks.push({ source: compId, target: rootId, type: 'compound' });
+                            }
+                        });
+                    }
+                });
+
+                renderGraph(currentNodes, currentLinks);
+                
+            } catch (e) {
+                console.error(e);
+                loading.classList.add('hidden');
+                content.innerHTML = `<div class="flex items-center justify-center h-full text-red-400">Error: ${e.message}</div>`;
+            }
+        }
+
+        // Render graph with D3
+        function renderGraph(graphNodes, graphLinks) {
+            const container = document.getElementById('root-vis-container');
+            const tooltip = document.getElementById('root-tooltip');
+            const content = document.getElementById('root-content');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            
+            content.innerHTML = '';
+            
+            const svg = d3.select("#root-content")
+                .append("svg")
+                .attr("width", "100%")
+                .attr("height", "100%")
+                .attr("viewBox", [0, 0, width, height])
+                .call(d3.zoom().on("zoom", (event) => {
+                    g.attr("transform", event.transform);
+                }));
+
+            const g = svg.append("g");
+            
+            // Group nodes by family for positioning
+            const familyGroups = {};
+            graphNodes.forEach(n => {
+                if (n.type === 'root' && n.family) {
+                    if (!familyGroups[n.family]) familyGroups[n.family] = [];
+                    familyGroups[n.family].push(n);
+                }
+            });
+            
+            const familyKeys = Object.keys(familyGroups);
+            const angleStep = (2 * Math.PI) / Math.max(familyKeys.length, 1);
+            const radius = Math.min(width, height) * 0.28;
+            
+            familyKeys.forEach((family, i) => {
+                const angle = i * angleStep;
+                const cx = width / 2 + radius * Math.cos(angle);
+                const cy = height / 2 + radius * Math.sin(angle);
+                familyGroups[family].forEach(node => {
+                    node.familyX = cx;
+                    node.familyY = cy;
+                });
+            });
+
+            // Calculate text width for collision detection
+            graphNodes.forEach(n => {
+                const textLength = n.label ? n.label.length : 5;
+                n.textWidth = textLength * 5.5; // Approximate pixel width
+                n.collisionRadius = Math.max(
+                    (n.type === 'root' ? 10 : n.type === 'compound' ? 9 : n.type === 'poem' ? 8 : 6),
+                    n.textWidth / 2
+                );
+            });
+            
+            // CRITICAL: Check which nodes have positions
+            const nodesWithPositions = graphNodes.filter(n => n.x !== undefined && n.y !== undefined).length;
+            const nodesWithoutPositions = graphNodes.filter(n => n.x === undefined || n.y === undefined).length;
+            console.log('Nodes with positions:', nodesWithPositions, 'without:', nodesWithoutPositions);
+            
+            // Initialize positions ONLY for nodes that don't have them
+            graphNodes.forEach(n => {
+                if (n.x === undefined || n.y === undefined) {
+                    console.log('Initializing position for new node:', n.id);
+                    if (n.familyX !== undefined) {
+                        n.x = n.familyX + (Math.random() - 0.5) * 20;
+                        n.y = n.familyY + (Math.random() - 0.5) * 20;
+                    } else {
+                        n.x = width / 2 + (Math.random() - 0.5) * 100;
+                        n.y = height / 2 + (Math.random() - 0.5) * 100;
+                    }
+                }
+            });
+
+            const simulation = d3.forceSimulation(graphNodes)
+                .force("link", d3.forceLink(graphLinks).id(d => d.id).distance(d => {
+                    if (d.type === 'deeper') return 60;
+                    if (d.type === 'strong') return 45;
+                    if (d.type === 'compound') return 55;
+                    if (d.type === 'amphibian') return 50;
+                    if (d.type === 'family') return 45;
+                    return 60;
+                }).strength(d => d.type === 'family' ? 0.3 : 1))
+                .force("charge", d3.forceManyBody().strength(d => d.type === 'root' ? -150 : -80))
+                .force("center", d3.forceCenter(width / 2, height / 2).strength(0.03))
+                .force("collide", d3.forceCollide().radius(d => d.collisionRadius + 5).strength(0.8))
+                .force("family", d3.forceX(d => d.familyX || width / 2).strength(d => d.type === 'root' ? 0.5 : 0.05))
+                .force("familyY", d3.forceY(d => d.familyY || height / 2).strength(d => d.type === 'root' ? 0.5 : 0.05))
+                .alphaDecay(0.008)
+                .velocityDecay(0.4);
+            
+            // Store simulation reference for expansion
+            currentSimulation = simulation;
+
+            const link = g.append("g")
+                .attr("stroke-opacity", 0.5)
+                .selectAll("line")
+                .data(graphLinks)
+                .join("line")
+                .attr("stroke", d => {
+                    if (d.type === 'deeper') return "#a78bfa";
+                    if (d.type === 'compound') return "#f59e0b";
+                    if (d.type === 'amphibian') return "#2dd4bf";
+                    if (d.type === 'family') return "#a8a29e";
+                    return d.type === 'strong' ? "#d97706" : "#64748b";
+                })
+                .attr("stroke-width", d => {
+                    if (d.type === 'deeper') return 2.0;
+                    if (d.type === 'compound') return 2.0;
+                    if (d.type === 'family') return 1.0;
+                    return d.type === 'strong' || d.type === 'amphibian' ? 1.5 : 0.8;
+                })
+                .attr("stroke-dasharray", d => {
+                    if (d.type === 'deeper') return "2,2";
+                    if (d.type === 'family') return "4,2";
+                    return d.type === 'strong' || d.type === 'amphibian' || d.type === 'compound' ? "none" : "3,3";
+                });
+
+            const node = g.append("g")
+                .selectAll("g")
+                .data(graphNodes)
+                .join("g");
+            
+            // Add drag behavior
+            const dragBehavior = d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended);
+            
+            node.call(dragBehavior);
+
+            node.append("circle")
+                .attr("r", d => {
+                    if (d.type === 'root') return 10;
+                    if (d.type === 'deeper') return 8;
+                    if (d.type === 'compound') return 9;
+                    if (d.type === 'poem') return 8;
+                    if (d.type === 'amphibian') return 6;
+                    return 3;
+                })
+                .attr("fill", d => {
+                    if (d.type === 'root') return d.color;
+                    if (d.type === 'deeper') return d.color;
+                    if (d.type === 'compound') return "#f59e0b";
+                    if (d.type === 'amphibian') return "#2dd4bf";
+                    if (d.type === 'poem') return d.parentColor;
+                    return "#475569";
+                })
+                .attr("stroke", d => {
+                    if (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label]) return "#fbbf24";
+                    if (d.type === 'compound') return "#fbbf24";
+                    if (d.type === 'poem') return "#fcd34d";
+                    if (d.type === 'amphibian') return "#2dd4bf";
+                    if (d.type === 'deeper') return "#a78bfa";
+                    return "#0f172a";
+                })
+                .attr("stroke-width", d => {
+                    if (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label]) return 3;
+                    if (d.type === 'poem' || d.type === 'amphibian' || d.type === 'compound') return 2;
+                    return 1.5;
+                })
+                .style("cursor", d => (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label]) ? "pointer" : "default");
+            
+            // Add click handler to the group, not the circle
+            node.on("click", function(event, d) {
+                if (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label]) {
+                    event.stopPropagation();
+                    console.log('Click detected on root:', d.label);
+                    expandRoot(d);
+                }
+            });
+
+            node.append("text")
+                .text(d => d.label)
+                .attr("x", d => {
+                    // Offset text based on node size to avoid overlap
+                    if (d.type === 'root') return 13;
+                    if (d.type === 'deeper') return 11;
+                    if (d.type === 'compound') return 12;
+                    return 10;
+                })
+                .attr("y", 4)
+                .attr("font-family", "monospace")
+                .attr("font-size", d => {
+                    if (d.type === 'root') return "11px";
+                    if (d.type === 'compound') return "10px";
+                    if (d.type === 'poem') return "10px";
+                    return "9px";
+                })
+                .attr("font-weight", d => (d.type === 'poem' || d.type === 'amphibian' || d.type === 'compound') ? "bold" : "normal")
+                .attr("fill", d => {
+                    if (d.type === 'root') return "#fbbf24";
+                    if (d.type === 'compound') return "#fde047";
+                    if (d.type === 'poem') return "#e2e8f0";
+                    if (d.type === 'amphibian') return "#f1f5f9";
+                    return "#64748b";
+                })
+                .style("pointer-events", "none")
+                .style("text-shadow", "0 0 3px rgba(0,0,0,0.8), 0 0 5px rgba(0,0,0,0.6)");
+
+            // Tooltip
+            node.on("mouseover", (event, d) => {
+                if (d.type !== 'root' && d.type !== 'amphibian' && d.type !== 'compound' && d.type !== 'deeper') return;
+
+                tooltip.style.display = "block";
+                tooltip.style.opacity = "1";
+                let content = `<strong class="text-amber-400">${d.label}</strong>`;
+                if (d.type === 'root' || d.type === 'deeper') {
+                    content += `<br/><span class="text-gray-400">${d.family}</span>`;
+                    content += `<br/><span class="italic text-gray-300">${d.meaning}</span>`;
+                    if (d.ancestor) {
+                        content += `<br/><div class="mt-2 pt-1 border-t border-white/10 text-[10px] text-purple-300">
+                            <span class="uppercase tracking-wider opacity-70">Deep Roots:</span><br/>
+                            ${d.ancestor}
+                        </div>`;
+                    }
+                    if (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label] && !expandedRoots.has(d.label)) {
+                        content += `<br/><div class="mt-2 pt-1 border-t border-amber-500/30 text-[10px] text-amber-300">
+                            <span class="uppercase tracking-wider">🔍 Click to expand deeper roots</span>
+                        </div>`;
+                    }
+                } else if (d.type === 'compound') {
+                    content += `<br/><span class="text-amber-300">Compound Word (${d.compoundRoots.join(' + ')})</span>`;
+                    content += `<br/><span class="italic text-gray-300">${d.explanation}</span>`;
+                } else if (d.type === 'amphibian') {
+                    content += `<br/><span class="text-teal-300">Amphibian Word</span>`;
+                    content += `<br/><span class="italic text-gray-300">${d.explanation}</span>`;
+                }
+                tooltip.innerHTML = content;
+            })
+            .on("mousemove", (event) => {
+                if (tooltip.style.display === 'block') {
+                    const [x, y] = d3.pointer(event, svg.node());
+                    tooltip.style.left = (x + 15) + "px";
+                    tooltip.style.top = (y - 10) + "px";
+                }
+            })
+            .on("mouseout", () => {
+                tooltip.style.opacity = "0";
+                setTimeout(() => tooltip.style.display = "none", 200);
+            });
+
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                node
+                    .attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+        }
+
+        // Find Amphibians
+        async function findAmphibians() {
+            if (currentRoots.length < 2) {
+                alert("Need at least 2 roots to find amphibians. Trace roots first.");
+                return;
+            }
+
+            const btn = document.getElementById('amphibian-btn');
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-pulse">Hunting...</span>`;
+            
+            const rootLabels = currentRoots.map(r => r.root);
+            const llmMode = document.getElementById('llm-mode').value;
+            const text = document.getElementById('text-input').value.trim();
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/find_amphibians`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        roots: rootLabels, 
+                        text_context: text,
+                        llm_mode: llmMode 
+                    })
+                });
+                
+                if (!res.ok) throw new Error("Amphibian hunt failed");
+                const data = await res.json();
+                const amphibians = data.amphibians || [];
+                
+                if (amphibians.length === 0) {
+                    btn.innerHTML = `<span>No Amphibians Found</span>`;
+                    setTimeout(() => btn.innerHTML = `<span>Find Amphibians</span><span class="text-[10px] opacity-60 ml-2">(Connect Roots)</span>`, 2000);
+                    btn.disabled = false;
+                    return;
+                }
+
+                // Add amphibians to graph
+                amphibians.forEach(a => {
+                    const ampId = `amp_${a.word}`;
+                    if (!nodeSet.has(ampId)) {
+                        currentNodes.push({ 
+                            id: ampId, 
+                            label: a.word, 
+                            type: 'amphibian', 
+                            explanation: a.explanation 
+                        });
+                        nodeSet.add(ampId);
+                        
+                        const r1Id = `root_${a.root1}`;
+                        const r2Id = `root_${a.root2}`;
+                        
+                        if (nodeSet.has(r1Id)) currentLinks.push({ source: ampId, target: r1Id, type: 'amphibian' });
+                        if (nodeSet.has(r2Id)) currentLinks.push({ source: ampId, target: r2Id, type: 'amphibian' });
+                    }
+                });
+
+                renderGraph(currentNodes, currentLinks);
+                
+                btn.innerHTML = `<span>Found ${amphibians.length}!</span>`;
+                setTimeout(() => btn.innerHTML = `<span>Find Amphibians</span><span class="text-[10px] opacity-60 ml-2">(Connect Roots)</span>`, 3000);
+                
+            } catch (e) {
+                console.error(e);
+                btn.innerHTML = `<span>Error</span>`;
+                setTimeout(() => btn.innerHTML = `<span>Find Amphibians</span><span class="text-[10px] opacity-60 ml-2">(Connect Roots)</span>`, 2000);
+            }
+            btn.disabled = false;
+        }
+
+        // Expand root to show deeper roots (or collapse if already expanded)
+        function expandRoot(rootNode) {
+            const rootLabel = rootNode.label;
+            
+            // If already expanded, collapse it
+            if (expandedRoots.has(rootLabel)) {
+                console.log('Collapsing root:', rootLabel);
+                collapseRoot(rootLabel);
+                return;
+            }
+            
+            if (!deeperRootsMap[rootLabel]) {
+                console.log('Cannot expand:', rootLabel, 'No deeper roots');
+                return;
+            }
+            
+            console.log('Expanding root:', rootLabel, 'Deeper roots:', deeperRootsMap[rootLabel]);
+            expandedRoots.add(rootLabel);
+            const deeperRoots = deeperRootsMap[rootLabel];
+            
+            // Find the parent root node's current position
+            const parentNode = currentNodes.find(n => n.id === `root_${rootLabel}`);
+            if (!parentNode) {
+                console.log('Parent node not found:', rootLabel);
+                return;
+            }
+            
+            console.log('Parent position:', parentNode.x, parentNode.y);
+            
+            // Add deeper roots in a circle around the parent
+            const newNodes = [];
+            const newLinks = [];
+            
+            deeperRoots.forEach((dr, idx) => {
+                const deeperId = `deeper_${rootLabel}_${dr.root}`;
+                if (!nodeSet.has(deeperId)) {
+                    const angle = (Math.PI * 2 * idx) / deeperRoots.length;
+                    const offsetRadius = 80;
+                    
+                    const newNode = {
+                        id: deeperId,
+                        label: dr.root,
+                        type: 'deeper',
+                        meaning: dr.meaning,
+                        family: dr.family,
+                        color: getFamilyColor(dr.family),
+                        x: (parentNode.x || 0) + Math.cos(angle) * offsetRadius,
+                        y: (parentNode.y || 0) + Math.sin(angle) * offsetRadius,
+                        vx: 0,
+                        vy: 0
+                    };
+                    
+                    // Calculate text width for new node
+                    const textLength = newNode.label ? newNode.label.length : 5;
+                    newNode.textWidth = textLength * 5.5;
+                    newNode.collisionRadius = Math.max(8, newNode.textWidth / 2);
+                    
+                    currentNodes.push(newNode);
+                    newNodes.push(newNode);
+                    nodeSet.add(deeperId);
+                    
+                    // Link deeper root to the parent root
+                    const newLink = {
+                        source: `root_${rootLabel}`,
+                        target: deeperId,
+                        type: 'deeper'
+                    };
+                    currentLinks.push(newLink);
+                    newLinks.push(newLink);
+                }
+            });
+            
+            console.log('Added nodes:', newNodes.length, 'Added links:', newLinks.length);
+            
+            // Update simulation and trigger re-render with preserved positions
+            if (newNodes.length > 0 && currentSimulation) {
+                // CRITICAL: Store all current positions before any changes
+                const positionBackup = {};
+                currentNodes.forEach(n => {
+                    if (n.x !== undefined && n.y !== undefined) {
+                        positionBackup[n.id] = { x: n.x, y: n.y, vx: n.vx || 0, vy: n.vy || 0 };
+                    }
+                });
+                
+                console.log('Position backup created for', Object.keys(positionBackup).length, 'nodes');
+                
+                // Stop current simulation
+                currentSimulation.stop();
+                
+                // Restore positions to all nodes
+                currentNodes.forEach(n => {
+                    if (positionBackup[n.id]) {
+                        n.x = positionBackup[n.id].x;
+                        n.y = positionBackup[n.id].y;
+                        n.vx = positionBackup[n.id].vx;
+                        n.vy = positionBackup[n.id].vy;
+                    }
+                });
+                
+                // Store current transform (zoom/pan state)
+                const svg = d3.select("#root-content svg");
+                let currentTransform = d3.zoomTransform(svg.node());
+                
+                // Re-render the graph
+                const content = document.getElementById('root-content');
+                content.innerHTML = '';
+                renderGraph(currentNodes, currentLinks);
+                
+                // Restore zoom transform
+                setTimeout(() => {
+                    const newSvg = d3.select("#root-content svg");
+                    if (!newSvg.empty()) {
+                        newSvg.call(d3.zoom().transform, currentTransform);
+                    }
+                }, 50);
+            }
+        }
+
+        // Collapse root by removing its deeper nodes
+        function collapseRoot(rootLabel) {
+            expandedRoots.delete(rootLabel);
+            
+            // Find and remove deeper nodes and their links
+            const nodesToRemove = [];
+            const linksToRemove = [];
+            
+            currentNodes.forEach(node => {
+                if (node.id.startsWith(`deeper_${rootLabel}_`)) {
+                    nodesToRemove.push(node);
+                    nodeSet.delete(node.id);
+                }
+            });
+            
+            currentLinks.forEach(link => {
+                const targetId = typeof link.target === 'object' ? link.target.id : link.target;
+                if (targetId && targetId.startsWith(`deeper_${rootLabel}_`)) {
+                    linksToRemove.push(link);
+                }
+            });
+            
+            // Remove nodes and links from arrays
+            nodesToRemove.forEach(node => {
+                const idx = currentNodes.indexOf(node);
+                if (idx > -1) currentNodes.splice(idx, 1);
+            });
+            
+            linksToRemove.forEach(link => {
+                const idx = currentLinks.indexOf(link);
+                if (idx > -1) currentLinks.splice(idx, 1);
+            });
+            
+            console.log('Collapsed root:', rootLabel, 'Removed nodes:', nodesToRemove.length);
+            
+            // Re-render with position preservation
+            if (nodesToRemove.length > 0 && currentSimulation) {
+                // CRITICAL: Store all current positions before any changes
+                const positionBackup = {};
+                currentNodes.forEach(n => {
+                    if (n.x !== undefined && n.y !== undefined) {
+                        positionBackup[n.id] = { x: n.x, y: n.y, vx: n.vx || 0, vy: n.vy || 0 };
+                    }
+                });
+                
+                console.log('Position backup for collapse:', Object.keys(positionBackup).length, 'nodes');
+                
+                // Stop current simulation
+                currentSimulation.stop();
+                
+                // Restore positions to remaining nodes
+                currentNodes.forEach(n => {
+                    if (positionBackup[n.id]) {
+                        n.x = positionBackup[n.id].x;
+                        n.y = positionBackup[n.id].y;
+                        n.vx = positionBackup[n.id].vx;
+                        n.vy = positionBackup[n.id].vy;
+                    }
+                });
+                
+                // Store current transform (zoom/pan state)
+                const svg = d3.select("#root-content svg");
+                let currentTransform = d3.zoomTransform(svg.node());
+                
+                // Re-render the graph
+                const content = document.getElementById('root-content');
+                content.innerHTML = '';
+                renderGraph(currentNodes, currentLinks);
+                
+                // Restore zoom transform
+                setTimeout(() => {
+                    const newSvg = d3.select("#root-content svg");
+                    if (!newSvg.empty()) {
+                        newSvg.call(d3.zoom().transform, currentTransform);
+                    }
+                }, 50);
+            }
+        }
+
+        // Event listeners
+        document.getElementById('trace-btn').addEventListener('click', traceRoots);
+        document.getElementById('amphibian-btn').addEventListener('click', findAmphibians);
+    </script>
+</body>
+</html>
