@@ -43,13 +43,22 @@ app.add_middleware(
 # Get base directory
 BASE_DIR = Path(__file__).resolve().parent
 
-# Health check endpoint (no static files needed)
+# Health check endpoint
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "service": "root-tracer-api"}
 
-# Don't mount static files for API-only deployment
-# app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+# Serve index.html at root for local development
+@app.get("/")
+async def serve_index():
+    """Serve the main HTML page."""
+    index_path = BASE_DIR / "static" / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
+    return {"error": "index.html not found"}
+
+# Mount static files for local development
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 # --- Request Models ---
@@ -59,6 +68,7 @@ class RootTraceRequest(BaseModel):
     llm_mode: str = "gemini"
     llm_model: Optional[str] = None
     depth: str = "deep"  # "deep" or "standard"
+    word_density_percent: int = 30  # Percentage of content words to analyze (10-80%)
 
 
 class AmphibianRequest(BaseModel):
@@ -69,20 +79,6 @@ class AmphibianRequest(BaseModel):
 
 
 # --- API Endpoints ---
-
-@app.get("/")
-async def root():
-    """API root endpoint."""
-    return {
-        "service": "Root Tracer API",
-        "version": "1.0.0",
-        "endpoints": {
-            "trace_roots": "/api/trace_roots",
-            "find_amphibians": "/api/find_amphibians",
-            "health": "/health"
-        }
-    }
-
 
 @app.post("/api/trace_roots")
 async def trace_roots(request: RootTraceRequest):
@@ -106,7 +102,8 @@ async def trace_roots(request: RootTraceRequest):
             depth=request.depth,
             mode=request.llm_mode,
             model_name=request.llm_model,
-            api_key=api_key
+            api_key=api_key,
+            word_density_percent=request.word_density_percent
         )
         return result
     except Exception as e:

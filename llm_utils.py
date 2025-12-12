@@ -98,7 +98,8 @@ def trace_roots_with_llm(
     depth: str = "deep",
     mode: str = "ollama",
     model_name: str = None,
-    api_key: str = None
+    api_key: str = None,
+    word_density_percent: int = 30
 ) -> dict:
     """
     Analyzes the text to find common etymological roots.
@@ -109,12 +110,28 @@ def trace_roots_with_llm(
         mode: "ollama", "huggingface", or "gemini"
         model_name: Specific model name (optional)
         api_key: API key for Gemini
+        word_density_percent: Percentage of content words to analyze (10-80%)
     
     Returns:
         Dict with 'roots' list containing etymological data
     """
     if not text or len(text.strip()) < 5:
         return {"roots": []}
+    
+    # Count approximate content words (rough estimate: total words * 0.6 since ~40% are function words)
+    total_words = len(text.split())
+    estimated_content_words = int(total_words * 0.6)
+    
+    # For short texts (<=10 words), analyze ALL words. For longer texts, apply density percentage
+    if total_words <= 10:
+        actual_target = total_words
+        print(f"Short text with {total_words} words - analyzing ALL words")
+    else:
+        # Calculate target word count from percentage (clamp between 10-80%)
+        density_pct = max(10, min(80, word_density_percent)) / 100.0
+        target_word_count = max(5, min(50, int(estimated_content_words * density_pct)))
+        actual_target = min(10, target_word_count)
+        print(f"Text has ~{total_words} words, ~{estimated_content_words} content words. Targeting {actual_target} words ({word_density_percent}%)")
 
     lang_instruction = f"""
 Language Instruction:
@@ -122,81 +139,148 @@ Detect the language of the text: "{text[:200]}...".
 Ensure that the 'cousins' (related words) you suggest are IN THAT SAME LANGUAGE.
 """
 
+    # Add word density instruction
+    if total_words <= 10:
+        density_instruction = f"""
+WORD SELECTION RULE - SHORT TEXT MODE:
+- This is a SHORT TEXT with {total_words} words
+- ANALYZE ALL {total_words} WORDS in the text
+- Do NOT skip any words - every word must be traced
+- Even function words should be analyzed if present
+- For unknown/invented words, break them down into component roots
+"""
+    else:
+        density_instruction = f"""
+WORD SELECTION RULE (ABSOLUTE LIMIT): 
+- Select MAXIMUM {actual_target} words from the text to trace
+- STRICT LIMIT: Never exceed 10 words total, even for long texts
+- ONLY include these parts of speech:
+  ✓ NOUNS (concrete and abstract things, people, places, concepts)
+  ✓ VERBS (actions, states, processes)
+  ✓ ADJECTIVES (descriptive words modifying nouns)
+- EXCLUDE all of these:
+  ✗ Articles (the, a, an, le, la, les, un, une, der, die, das, etc.)
+  ✗ Prepositions (in, on, at, by, for, de, à, avec, dans, etc.)
+  ✗ Pronouns (I, you, he, she, it, je, tu, il, elle, etc.)
+  ✗ Conjunctions (and, but, or, et, mais, ou, etc.)
+  ✗ Adverbs of degree/frequency (very, quite, always, etc.)
+  ✗ Auxiliary verbs alone (is, are, was, were, avoir, être, etc.)
+  ✗ Determiners (this, that, some, ce, cette, etc.)
+- Choose words with MAXIMUM etymological depth and variety
+- Prioritize words with interesting cross-linguistic histories
+- Ensure coverage across the ENTIRE text, not just the beginning
+"""
+
     if depth == "multi-layer":
         prompt = f"""
-You are an expert etymologist specializing in ALL world language families and temporal etymology layers.
-Analyze the following text and identify etymological roots in MULTIPLE LAYERS.
+You are an expert etymologist. Provide STRUCTURED etymological traces showing the complete path of word evolution.
 
-IMPORTANT: For EACH root, you MUST provide:
-- in_poem: words from the input text that use this root
-- cousins: 3-6 related/cognate words in the SAME language that share this root (e.g., for Latin 'memor': remember, memorable, memorial, commemorate)
+{density_instruction}
 
 Text: "{text}"
 {lang_instruction}
 
-CRITICAL RULES:
-1. DETECT THE LANGUAGE FAMILY - Look at morphology, phonology, and vocabulary to identify which family the text belongs to
-2. DO NOT use the modern word itself as the first layer root
-3. EVERY root MUST have at least 2 levels (first layer + deeper_roots)
-4. RECOGNIZE ALL MAJOR LANGUAGE FAMILIES:
+HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS:
+If you encounter words that don't exist in standard dictionaries (invented words, neologisms, fantasy names, etc.):
+1. MANDATORY: Analyze the word structure to identify recognizable root components
+2. Break down the word into morphological parts (prefixes, roots, suffixes)
+3. Identify the etymological origin of EACH component separately
+4. Examples:
+   - "bernetismo" → "bernet-" (possibly from Germanic "bern" = bear) + "-ismo" (Latin/Greek suffix = doctrine/practice)
+   - "creoptycantherium" → "creo-" (Latin = create) + "pty-" (Greek = fold/wing) + "canth-" (Greek = thorn/spine) + "-erium" (Greek suffix = place)
+   - "salamedran" → "sala-" (Latin = hall/room) + "medr-" (unknown) + "-an" (Latin suffix = pertaining to)
+5. Even if unsure, provide the BEST POSSIBLE ANALYSIS of component parts
+6. NEVER return empty results for unknown words - always attempt decomposition
 
-INDO-EUROPEAN:
-   - SLAVIC: Proto-Slavic, Old Church Slavonic, East/West/South Slavic branches
-   - GERMANIC: Proto-Germanic, Old Norse, Gothic, Old English, Old High German
-   - ROMANCE: Latin, Vulgar Latin, Old French, Proto-Romance
-   - CELTIC: Proto-Celtic, Old Irish, Welsh, Breton, Gaulish
-   - HELLENIC: Ancient Greek, Mycenaean Greek, Koine Greek
-   - BALTIC: Proto-Baltic, Lithuanian, Latvian, Old Prussian
-   - INDO-IRANIAN: Sanskrit, Avestan, Old Persian, Vedic, Proto-Indo-Iranian
-   - ITALIC: Latin, Oscan, Umbrian
-   - ARMENIAN: Classical Armenian, Proto-Armenian
-   - ALBANIAN: Proto-Albanian
+OUTPUT FORMAT - Follow these EXACT examples:
 
-NON-INDO-EUROPEAN:
-   - SEMITIC: Proto-Semitic, Hebrew, Arabic, Aramaic, Phoenician, Akkadian
-   - AFRO-ASIATIC: Egyptian, Berber, Cushitic
-   - URALIC: Proto-Uralic, Proto-Finno-Ugric, Finnish, Hungarian, Estonian
-   - TURKIC: Proto-Turkic, Old Turkic, Turkish, Tatar
-   - DRAVIDIAN: Proto-Dravidian, Tamil, Telugu, Kannada
-   - SINO-TIBETAN: Old Chinese, Proto-Sino-Tibetan, Tibetan
-   - JAPONIC: Old Japanese, Proto-Japonic
-   - AUSTRONESIAN: Proto-Austronesian, Malay, Tagalog
-   - KARTVELIAN: Georgian, Proto-Kartvelian
-   - BASQUE: (Language isolate)
+EXAMPLE 1 (Greek → Latin → French → English):
+"semiotic" comes from Greek sēmeiōtikos ("observant of signs"), derived from sēmeîon ("sign, mark"), ultimately from sēma ("sign")
 
-LAYER 1 (First Etymological Layer): The immediate historical form from the correct family:
-- Analyze phonology: Does it have Slavic palatalization? Germanic umlaut? Romance vowel changes?
-- Examples across families:
-  * Slavic-type word → Proto-Slavic or Old Church Slavonic → PIE
-  * Germanic-type word → Old Norse/Gothic/Old English → Proto-Germanic → PIE
-  * Romance-type word → Latin/Old French → PIE
-  * Semitic-type word → Proto-Semitic root (triliteral)
-  * Uralic-type word → Proto-Uralic
-  * Turkic-type word → Proto-Turkic
+EXAMPLE 2 (Unknown → Greek → Latin → French → English):
+"sandal" comes through Old French and Latin from Greek sandalion (diminutive of sandalon, "sandal/flatfish"), ultimate origin unknown, possibly Persian čandal or Sanskrit candanam
 
-LAYER 2+ (Deeper Temporal Layers): Trace to the proto-language:
-- For Indo-European languages → Proto-Indo-European (PIE)
-- For Semitic languages → Proto-Semitic
-- For Uralic languages → Proto-Uralic
-- For Turkic languages → Proto-Turkic
-- Note: Some families may only have 2 layers if proto-language is well-documented
+EXAMPLE 3 (Latin path):
+"memory" from Latin memoria ("memory, remembrance"), from memor ("mindful, remembering"), from PIE *men- ("to think")
 
-Task: Return a JSON object with roots containing deeper_roots field (MANDATORY).
+CRITICAL RULES FOR TRACES:
+1. SHOW THE COMPLETE PATH: Modern word → Intermediate forms → Ancient root
+2. INCLUDE ALL STEPS: Don't skip intermediate languages (e.g., French, Old French, Latin, then PIE)
+3. USE PROPER LINGUISTIC NOTATION:
+   - * for reconstructed proto-forms (e.g., PIE *bher-)
+   - Parentheses for meanings: word ("meaning")
+   - Arrow language: "comes from", "derived from", "ultimately from"
+4. SPECIFY EACH LANGUAGE LAYER:
+   - Modern form and language
+   - Medieval forms (Old French, Middle English, etc.)
+   - Classical forms (Latin, Ancient Greek, Sanskrit, etc.)
+   - Proto-language (*PIE, *Proto-Germanic, *Proto-Slavic, etc.)
+5. NEVER SKIP LAYERS: Latin → PIE is WRONG. Must be: Latin → Proto-Italic → PIE
+
+6. COMPOUND WORDS - CRITICAL DETECTION RULES:
+   a) ALWAYS identify words formed from EXACTLY TWO distinct etymological roots
+   b) BOTH roots MUST appear in your "roots" array
+   c) Examples of compounds to detect:
+      - "anthropophage": ánthrōpos (human) + phageîn (to eat)
+      - "telephone": tēle (far) + phōnē (voice/sound)
+      - "biography": bios (life) + gráphō (write)
+      - "automobile": auto (self) + mobile (moving)
+      - "microscope": mikrós (small) + skopeîn (to look)
+   d) For EACH compound word found:
+      * Add BOTH component roots to the "roots" array with full details
+      * Add the compound to "compounds" array linking to both roots
+      * Use the ANCIENT ROOT FORMS (e.g., "phageîn" not "phage")
+
+EVOLUTIONARY PATHWAYS BY FAMILY:
+
+INDO-EUROPEAN branches (all ultimately → PIE via intermediate proto-languages):
+   - ROMANCE: Modern language → Medieval (Old French, etc.) → Latin → Proto-Italic → PIE
+   - GERMANIC: Modern → Medieval (Old English, Old Norse, etc.) → Proto-Germanic → PIE
+   - SLAVIC: Modern → Medieval (Old Church Slavonic, etc.) → Proto-Slavic → PIE
+   - HELLENIC: Modern Greek → Koine Greek → Ancient Greek → Proto-Hellenic → PIE
+   - CELTIC: Modern (Irish, Welsh, etc.) → Old Irish/Welsh → Proto-Celtic → PIE
+   - INDO-IRANIAN: Modern → Classical (Sanskrit, Avestan) → Proto-Indo-Iranian → PIE
+   - BALTIC: Modern (Lithuanian, etc.) → Proto-Baltic → PIE
+   - ITALIC: Latin → Proto-Italic → PIE
+   - ARMENIAN: Modern/Classical Armenian → Proto-Armenian → PIE
+   - ALBANIAN: Modern Albanian → Proto-Albanian → PIE
+
+NON-INDO-EUROPEAN families (trace to respective proto-language):
+   - SEMITIC: Modern (Hebrew, Arabic, etc.) → Classical forms → Proto-Semitic
+   - URALIC: Modern (Finnish, Hungarian) → Proto-Finno-Ugric → Proto-Uralic
+   - TURKIC: Modern Turkish/Turkic → Old Turkic → Proto-Turkic
+   - DRAVIDIAN: Modern (Tamil, Telugu) → Proto-Dravidian
+   - SINO-TIBETAN: Modern Chinese/Tibetan → Old Chinese → Proto-Sino-Tibetan
+
+CORRECT PATH EXAMPLES:
+✓ "memory" → Latin memoria → Latin memor → Proto-Italic *memos → PIE *men-
+✓ "think" → Old English þencan → Proto-Germanic *þankijaną → PIE *tong-
+✗ WRONG: "memory" → Latin memoria → PIE *men- (missing Proto-Italic layer!)
+
+Task: Return a JSON object with STRUCTURED etymology paths.
+
 Structure:
 {{
   "roots": [
     {{
-      "root": "etymological-root",
-      "meaning": "meaning in this language",
-      "family": "Specific Language Family (e.g. Proto-Slavic, Old Norse, Latin, Proto-Semitic, Proto-Uralic, Proto-Turkic, Sanskrit, Old Irish, Proto-Baltic)",
-      "ancestor": "Brief note about deeper origin",
+      "root": "ANCIENT_ROOT_FORM_NOT_MODERN_WORD",
+      "meaning": "meaning of ancient root",
+      "family": "Ancient Language Family (Latin, Ancient Greek, Proto-Germanic, Sanskrit, Hebrew, etc.)",
+      "etymology_path": "Complete trace: modern_word from [Medieval form] ([meaning]), from [Classical form] ([meaning]), ultimately from [Proto-form] ([meaning])",
       "in_poem": ["modern_word1", "modern_word2"],
-      "cousins": ["related_word3", "related_word4"],  // MANDATORY: Include 2-5 related words in the SAME language family that share this root
+      "cousins": ["related_word3", "related_word4", "related_word5"],
       "deeper_roots": [
         {{
           "root": "*proto-root",
-          "meaning": "meaning in proto-language",
-          "family": "Proto-language (PIE, Proto-Germanic, Proto-Semitic, Proto-Uralic, Proto-Turkic, Proto-Dravidian, etc.)"
+          "meaning": "proto-language meaning",
+          "family": "Proto-Language (PIE, Proto-Germanic, Proto-Slavic, Proto-Semitic, etc.)",
+          "etymology_path": "Intermediate evolution path if applicable"
+        }},
+        {{
+          "root": "*alternative-proto-root",
+          "meaning": "alternative reconstruction or cognate path",
+          "family": "Related Proto-Language",
+          "etymology_path": "Alternative etymological path or cognate relationship"
         }}
       ]
     }}
@@ -205,21 +289,72 @@ Structure:
     {{
       "word": "compound_word",
       "roots": ["root1", "root2"],
-      "explanation": "Brief explanation"
+      "explanation": "Brief explanation with etymological path for each component"
     }}
   ]
 }}
-Return ONLY valid JSON. Identify the ACTUAL language family of the input text!
+
+CRITICAL ANTI-DUPLICATION RULES:
+1. The "root" field MUST be an ANCIENT form, NOT the modern word
+2. ❌ WRONG: {{"root": "voie", "in_poem": ["voie"]}} - root cannot equal modern word!
+3. ✓ CORRECT: {{"root": "via", "in_poem": ["voie"]}} - Latin root for French word
+4. ❌ WRONG: {{"root": "lactée", "in_poem": ["lactée"]}}
+5. ✓ CORRECT: {{"root": "lac", "in_poem": ["lactée"]}} - Latin root for French word
+6. The "root" must be at least ONE LAYER OLDER than the modern word
+7. For French words: root should be Latin, Old French, or Proto-Romance
+8. For English words: root should be Old English, Latin, Greek, or Proto-Germanic
+
+IMPORTANT RULES TO PREVENT LAYER SKIPPING:
+- The 'etymology_path' field MUST show the complete step-by-step evolution
+- Include ALL intermediate stages - NEVER skip layers:
+  
+  ❌ WRONG: Latin → PIE
+  ✓ CORRECT: Latin → Proto-Italic → PIE
+  
+  ❌ WRONG: Old English → PIE
+  ✓ CORRECT: Old English → Proto-Germanic → PIE
+  
+  ❌ WRONG: Ancient Greek → PIE
+  ✓ CORRECT: Ancient Greek → Proto-Hellenic → PIE
+
+- For deeper_roots array, ALWAYS include intermediate proto-language first:
+  * Latin roots: deeper_roots must include Proto-Italic, then optionally PIE
+  * Greek roots: deeper_roots must include Proto-Hellenic, then optionally PIE
+  * Germanic roots: deeper_roots must include Proto-Germanic, then optionally PIE
+  * Slavic roots: deeper_roots must include Proto-Slavic, then optionally PIE
+  * Romance roots: deeper_roots must include Latin → Proto-Italic, then optionally PIE
+
+MANDATORY deeper_roots structure (2-3 layers):
+[
+  {{"root": "*proto-[family]", "meaning": "...", "family": "Proto-[Family]"}},
+  {{"root": "*pie-root", "meaning": "...", "family": "PIE"}}  // Optional, only if confident
+]
+
+Return ONLY valid JSON.
 """
     elif depth == "deep":
         prompt = f"""
 You are an expert etymologist specializing in deep ancestry, Proto-Indo-European (PIE) reconstruction, and diverse ancient language families including Semitic languages.
 Analyze the following text and identify the DEEPEST and MOST DIVERSE etymological roots that underpin the words used.
 
+{density_instruction}
+
 CRITICAL: For EVERY root, include 'cousins' field with 3-6 related words that share the same etymological origin.
 
 Text: "{text}"
 {lang_instruction}
+
+HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS:
+For words not found in standard dictionaries (invented, fantasy, neologisms):
+1. MANDATORY: Decompose the word into recognizable morphological components
+2. Analyze each component (prefix, root, suffix) separately for etymological origins
+3. Treat compound unknown words as having multiple roots from different families
+4. Examples:
+   - "candidatus" → "candid-" (Latin candidus = white, pure) + "-atus" (Latin suffix = characterized by)
+   - "creoptycantherium" → "creo-" (Latin) + "pty-" (Greek) + "canth-" (Greek) + "-erium" (Greek)
+   - "titatrustru" → "tita-" (possibly Greek Titan) + "tru-" (possibly Germanic) + "-stru" (possibly Latin struere = build)
+5. ALWAYS provide component analysis - never return empty for unknown words
+6. Add to compounds array if multiple clear roots from different families are identified
 
 Guidelines:
 1. GO DEEP & BE DIVERSE: Do not stop at Latin or Old French. Trace words back to their most ancient origins:
@@ -238,14 +373,27 @@ Guidelines:
 
 4. CONNECTIVITY: Focus on roots that connect multiple words in the text, even if the connection spans different language families.
 
-5. COMPOUND WORDS: Identify compound or complex words that contain MULTIPLE roots from DIFFERENT language families. These are especially interesting as they show cross-linguistic borrowing.
+5. COMPOUND WORDS - CRITICAL DETECTION RULES:
+   a) MANDATORY: Identify ALL words in the text formed from EXACTLY TWO distinct etymological roots
+   b) BOTH roots MUST be included in your "roots" array with complete details
+   c) Common compound patterns to detect:
+      * Greek + Greek: "anthropophage" (ánthrōpos + phageîn), "telephone" (tēle + phōnē)
+      * Latin + Latin: "manuscript" (manu + scriptum), "beneficial" (bene + facere)
+      * Greek + Latin: "television" (tēle + vision), "sociology" (Greek socius + Latin -logia)
+      * Germanic compounds: "understand" (under + stand), "workshop" (work + shop)
+   d) For EACH compound detected:
+      * Add root1 to "roots" array: {{"root": "ancient_form1", "meaning": "...", "family": "...", "in_poem": [...], "cousins": [...]}}
+      * Add root2 to "roots" array: {{"root": "ancient_form2", "meaning": "...", "family": "...", "in_poem": [...], "cousins": [...]}}
+      * Add to "compounds": {{"word": "compound_word", "roots": ["ancient_form1", "ancient_form2"], "explanation": "..."}}
+   e) ENSURE: The "roots" array in compounds MUST match the "root" field (not "in_poem") of entries in the main "roots" array
+   f) Words like "anthropophage", "telephone", "microscope" etc. MUST appear in compounds, not as single roots
 
 Task: Return a JSON object containing a list of "roots" and "compounds".
 Structure:
 {{
   "roots": [
     {{
-      "root": "*root-form or root",  (Use * for reconstructed roots like PIE)
+      "root": "ANCIENT_ROOT_NOT_MODERN_WORD",  (Use * for reconstructed roots like PIE)
       "meaning": "meaning of the root in its original language",
       "family": "Language Family (e.g. PIE, Ancient Greek, Proto-Germanic, Hebrew, Arabic, Sanskrit, Phoenician, Sumerian)",
       "ancestor": "Optional: If this is a derived root, list its deeper ancestor (e.g. PIE *bher- or from Hebrew שלום)",
@@ -255,9 +403,28 @@ Structure:
   ],
   "compounds": [
     {{
-      "word": "compound_word",
-      "roots": ["root1", "root2"],
-      "explanation": "Brief explanation of how this word combines multiple roots"
+      "word": "anthropophage",
+      "roots": ["ánthrōpos", "phageîn"],
+      "explanation": "From Greek ánthrōpos (human, person) + phageîn (to eat), literally 'man-eater'"
+    }}
+  ]
+}}
+
+COMPOUND WORD REQUIREMENTS:
+1. If a word has 2 clear etymological roots, it MUST appear in "compounds"
+2. BOTH roots MUST also appear separately in the "roots" array
+3. The "roots" field in compounds uses the ANCIENT FORMS (e.g., "phageîn"), matching the "root" field in the roots array
+4. Never use modern words in the "roots" field of compounds
+
+CRITICAL ANTI-DUPLICATION RULES:
+1. The "root" field MUST be an ANCIENT form, NOT the modern word
+2. ❌ WRONG: {{"root": "voie", "in_poem": ["voie"]}} - root cannot equal modern word!
+3. ✓ CORRECT: {{"root": "via", "in_poem": ["voie"]}} - Latin root for French word
+4. ❌ WRONG: {{"root": "lactée", "in_poem": ["lactée"]}}
+5. ✓ CORRECT: {{"root": "lac", "in_poem": ["lactée"]}} - Latin root for French word
+6. The "root" must be at least ONE LAYER OLDER than the modern word
+7. For French words: root should be Latin, Old French, or Proto-Romance
+8. For English words: root should be Old English, Latin, Greek, or Proto-Germanic
     }}
   ]
 }}
@@ -268,17 +435,38 @@ Return ONLY valid JSON. Do not include comments in the JSON.
 You are an expert etymologist.
 Analyze the following text and identify the major etymological roots (Latin, Greek, Germanic) that underpin the words used.
 
+{density_instruction}
+
 REQUIRED: Each root MUST include 'cousins' - a list of 3-6 related words (cognates, derivatives) that share this root.
 
 Text: "{text}"
 {lang_instruction}
+
+HANDLING UNKNOWN/INVENTED WORDS:
+For unrecognized or invented words:
+1. MANDATORY: Break down into component parts (prefix + root + suffix)
+2. Identify the etymological origin of each recognizable component
+3. Example: "bernetismo" → "bernet" (Germanic "bern" = bear) + "ismo" (Latin/Greek = doctrine)
+4. ALWAYS attempt decomposition - never return empty results
+5. If multiple roots detected, add to compounds array
 
 Guidelines:
 1. STAY RECOGNIZABLE: Prioritize recognizable roots (e.g., use Latin 'memor' or Greek 'mnemo or mne' for 'memory' rather than the deep PIE '*men-').
 2. Focus on roots that connect multiple words in the text, or roots of significant words.
 3. PROVIDE ANCESTRY: For Latin/Germanic/Greek roots, identify the deeper PIE or Ancient Greek ancestor if known.
 
-4. COMPOUND WORDS: Identify compound or complex words that contain MULTIPLE roots from DIFFERENT language families.
+4. COMPOUND WORDS - CRITICAL DETECTION RULES:
+   a) MANDATORY: Identify ALL words formed from EXACTLY TWO distinct etymological roots
+   b) BOTH component roots MUST be included in the "roots" array
+   c) Examples:
+      * "anthropophage": ánthrōpos (human) + phageîn (to eat) → BOTH roots must be in roots array
+      * "telephone": tēle (far) + phōnē (sound) → BOTH roots must be in roots array
+      * "biography": bios (life) + gráphō (write) → BOTH roots must be in roots array
+   d) Process for each compound:
+      1. Identify both component roots in their ANCIENT forms
+      2. Add BOTH to "roots" array with full etymology details
+      3. Add compound to "compounds" array with both root references
+   e) The "roots" array in compounds must reference the "root" field values, not modern words
 
 Task: Return a JSON object containing a list of "roots" and "compounds".
 
@@ -300,7 +488,7 @@ YOUR RESPONSE Structure:
 {{
   "roots": [
     {{
-      "root": "root-form",
+      "root": "ANCIENT_ROOT_NOT_MODERN_WORD",
       "meaning": "meaning of the root",
       "family": "Language Family (e.g. Latin, Greek, Germanic)",
       "ancestor": "The deeper root this comes from (e.g. from Greek '...' or PIE '*...')",
@@ -309,6 +497,29 @@ YOUR RESPONSE Structure:
     }}
   ],
   "compounds": [
+    {{
+      "word": "telephone",
+      "roots": ["tēle", "phōnē"],
+      "explanation": "From Greek tēle (far, distant) + phōnē (voice, sound)"
+    }}
+  ]
+}}
+
+COMPOUND WORD REQUIREMENTS:
+1. Words with 2 clear roots MUST be in "compounds"
+2. BOTH component roots MUST appear in the "roots" array
+3. Use ANCIENT ROOT FORMS in the "roots" field of compounds
+4. Example: "anthropophage" → roots: ["ánthrōpos", "phageîn"]
+
+CRITICAL ANTI-DUPLICATION RULES:
+1. The "root" field MUST be an ANCIENT form, NOT the modern word
+2. ❌ WRONG: {{"root": "voie", "in_poem": ["voie"]}} - root cannot equal modern word!
+3. ✓ CORRECT: {{"root": "via", "in_poem": ["voie"]}} - Latin root for French word
+4. ❌ WRONG: {{"root": "lactée", "in_poem": ["lactée"]}}
+5. ✓ CORRECT: {{"root": "lac", "in_poem": ["lactée"]}} - Latin root for French word
+6. The "root" must be at least ONE LAYER OLDER than the modern word
+7. For French words: root should be Latin, Old French, or Proto-Romance
+8. For English words: root should be Old English, Latin, Greek, or Proto-Germanic
     {{
       "word": "compound_word",
       "roots": ["root1", "root2"],
@@ -322,14 +533,36 @@ Return ONLY valid JSON. Do not include comments in the JSON.
     try:
         if mode == "ollama":
             model = model_name or "llama3"
-            return _call_ollama_dict(prompt, model)
+            result = _call_ollama_dict(prompt, model)
         elif mode == "huggingface":
             model = model_name or "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
-            return _call_huggingface_dict(prompt, model)
+            result = _call_huggingface_dict(prompt, model)
         elif mode == "gemini":
-            return _call_gemini_dict(prompt, api_key)
+            result = _call_gemini_dict(prompt, api_key)
         else:
             return {"roots": []}
+        
+        # VALIDATION: Filter out roots that duplicate their in_poem words
+        if result and "roots" in result:
+            original_count = len(result["roots"])
+            filtered_roots = []
+            for root_obj in result["roots"]:
+                root_form = root_obj.get("root", "").lower().strip()
+                in_poem = root_obj.get("in_poem", [])
+                
+                # Check if root is identical to any of its in_poem words
+                is_duplicate = any(root_form == word.lower().strip() for word in in_poem)
+                
+                if is_duplicate:
+                    print(f"⚠️ FILTERED DUPLICATE: root '{root_form}' is same as modern word in {in_poem}. Skipping.")
+                    continue
+                
+                filtered_roots.append(root_obj)
+            
+            result["roots"] = filtered_roots
+            print(f"✓ Validation: {len(filtered_roots)}/{original_count} roots passed (duplicates removed)")
+        
+        return result
     except Exception as e:
         print(f"Root trace failed: {e}")
         return {"roots": []}
@@ -369,42 +602,54 @@ Find EXISTING words IN THAT SAME LANGUAGE.
 """
     
     prompt = f"""
-You are an expert etymologist and linguist.
+You are an expert etymologist with deep knowledge of word origins.
 I have {len(roots_list)} etymological roots: [{roots_str}].
 
-Task: {lang_instruction} that are DIRECT "amphibian" words - words that LITERALLY contain or derive from EXACTLY TWO of these roots.
+Task: {lang_instruction} that are TRUE "amphibian" words - words that are COMPOUND WORDS formed by combining EXACTLY TWO of these roots.
 
-CRITICAL RULES:
-1. Find the MAXIMUM number of amphibians - aim for at least {len(roots_list) * 2} words if possible
-2. ONLY include words that have DIRECT etymological connections to BOTH roots (not metaphorical or semantic bridges)
-3. DO NOT invent words or create fake compounds
-4. MUST be real dictionary words where BOTH root etymologies can be traced
-5. Prioritize:
-   - Compound words that directly combine two roots (e.g., "biography" = Greek "bios" + "graphein")
-   - Cognates that evolved from the same proto-root but entered through different language paths
-   - Loanwords that merged elements from different families
+STRICT ACCURACY RULES (QUALITY OVER QUANTITY):
+1. ONLY include words where BOTH roots are MORPHOLOGICALLY PRESENT in the word
+   - The root must appear as a recognizable morpheme/component in the word
+   - Example: "telephone" contains "tele-" AND "-phone" as visible components ✓
+   - Example: "biology" contains "bio-" AND "-logy" as visible components ✓
+   
+2. REJECT words that:
+   - Only contain ONE of the listed roots (not an amphibian)
+   - Have a vague or metaphorical connection to a root
+   - Share a distant Proto-Indo-European ancestor but don't visibly contain both roots
+   - Are not real, established dictionary words
+   
+3. VALID AMPHIBIAN CRITERIA:
+   - Both roots must be DIRECTLY VISIBLE or clearly derivable in the word structure
+   - The word must be a genuine compound or derivative combining both elements
+   - You must be able to segment the word showing both roots
 
 EXAMPLES OF VALID AMPHIBIANS:
-- If roots are "bio" (Greek: life) and "graph" (Greek: write) → "biography", "biographer", "biographical"
-- If roots are "aqua" (Latin: water) and "duct" (Latin: lead) → "aqueduct"
-- If roots are "tele" (Greek: far) and "phone" (Greek: sound) → "telephone", "telephonic"
+- "biography" = bio- (life) + -graphy (writing) → Both roots visible ✓
+- "aqueduct" = aqua- (water) + -duct (lead) → Both roots visible ✓
+- "telephone" = tele- (far) + -phone (sound) → Both roots visible ✓
+- "automobile" = auto- (self) + -mobile (move) → Both roots visible ✓
 
-FIND AS MANY AS POSSIBLE - be thorough and exhaustive in your search.
+EXAMPLES OF INVALID "AMPHIBIANS" TO REJECT:
+- Words containing only ONE root (e.g., "graphic" only has "graph", not two roots)
+- Words with loose semantic connections but no morphological presence of both roots
+- Invented or non-standard words
 
-Return a JSON object with a list of "amphibians".
+Return a JSON object with ONLY verified amphibians.
 Structure:
 {{
   "amphibians": [
     {{
       "word": "amphibian_word",
-      "root1": "root_A",
-      "root2": "root_B",
-      "explanation": "How this word directly combines/derives from both roots etymologically (not metaphorical)"
+      "root1": "first_root",
+      "root2": "second_root", 
+      "segmentation": "how the word breaks down (e.g., 'tele- + -phone')",
+      "explanation": "Brief etymology showing both roots are morphologically present"
     }}
   ]
 }}
 
-IMPORTANT: Return AT LEAST {max(10, len(roots_list) * 2)} amphibians if they exist. Be exhaustive and thorough.
+IMPORTANT: Prioritize ACCURACY over quantity. Only include words you are CERTAIN contain both roots as visible morphemes. It's better to return 3 accurate amphibians than 10 questionable ones.
 Return ONLY valid JSON.
 """
     

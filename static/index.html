@@ -14,94 +14,131 @@
         #root-vis-container {
             background: radial-gradient(circle at center, #0f0905 0%, #0a0502 100%);
         }
+        #violin-plot-container {
+            background: radial-gradient(circle at center, #0f0905 0%, #0a0502 100%);
+        }
+        .violin-path {
+            fill-opacity: 0.6;
+            stroke-width: 2;
+            stroke-opacity: 0.9;
+        }
+        .violin-median {
+            stroke: #fbbf24;
+            stroke-width: 3;
+            stroke-linecap: round;
+        }
     </style>
 </head>
 <body class="min-h-screen text-gray-100">
-    <div class="container mx-auto px-4 py-8 max-w-7xl">
+    <div class="container mx-auto px-4 py-6 max-w-[1920px]">
         <!-- Header -->
-        <div class="text-center mb-8">
-            <h1 class="text-5xl font-bold text-amber-500 mb-2 font-serif tracking-wider">
+        <div class="text-center mb-6">
+            <h1 class="text-4xl font-bold text-amber-500 mb-1 font-serif tracking-wider">
                 ROOT TRACER
             </h1>
-            <p class="text-amber-800/60 text-sm uppercase tracking-[0.3em]">
+            <p class="text-amber-800/60 text-xs uppercase tracking-[0.3em]">
                 The Mycelium of Language
             </p>
         </div>
 
-        <!-- Input Area -->
-        <div class="bg-slate-950 border border-amber-700/30 rounded-2xl p-6 mb-6 shadow-[0_0_60px_rgba(180,83,9,0.15)]">
-            <textarea 
-                id="text-input" 
-                class="w-full h-32 bg-slate-900/80 border border-amber-700/30 text-amber-100 rounded-lg p-4 focus:outline-none focus:border-amber-500 resize-none font-serif"
-                placeholder="Enter your text here to trace its etymological roots..."
-            ></textarea>
-            
-            <!-- Controls -->
-            <div class="flex justify-between items-center mt-4">
-                <div class="flex gap-4 items-center">
-                    <div>
-                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">Depth</label>
-                        <select id="root-depth-select" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-xs uppercase tracking-widest rounded px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer">
-                            <option value="standard" selected>Standard (Latin/Germanic)</option>
-                            <option value="deep">Deep Roots (PIE/Greek)</option>
-                            <option value="multi-layer">Multi-Layer (Expandable)</option>
-                        </select>
+        <!-- Top Section: Input + Violin Plot -->
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <!-- Left: Input Area -->
+            <div class="bg-slate-950 border border-amber-700/30 rounded-2xl p-5 shadow-[0_0_60px_rgba(180,83,9,0.15)]">
+                <textarea 
+                    id="text-input" 
+                    class="w-full h-40 bg-slate-900/80 border border-amber-700/30 text-amber-100 rounded-lg p-4 focus:outline-none focus:border-amber-500 resize-none font-serif text-sm"
+                    placeholder="Enter your text here to trace its etymological roots..."
+                ></textarea>
+                
+                <!-- Controls -->
+                <div class="flex justify-between items-center mt-3">
+                    <div class="flex gap-3 items-center flex-wrap">
+                        <div>
+                            <label class="text-[10px] text-amber-700 uppercase tracking-wider block mb-1">Depth</label>
+                            <select id="root-depth-select" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-[10px] uppercase tracking-widest rounded px-2 py-1.5 focus:outline-none focus:border-amber-500 cursor-pointer">
+                                <option value="standard" selected>Standard</option>
+                                <option value="deep">Deep Roots</option>
+                                <option value="multi-layer">Multi-Layer</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="text-[10px] text-amber-700 uppercase tracking-wider block mb-1">LLM</label>
+                            <select id="llm-mode" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-[10px] uppercase tracking-widest rounded px-2 py-1.5 focus:outline-none focus:border-amber-500 cursor-pointer">
+                                <option value="gemini" selected>Gemini</option>
+                                <option value="ollama">Ollama</option>
+                                <option value="huggingface">HuggingFace</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="text-[10px] text-amber-700 uppercase tracking-wider block mb-1">Density: <span id="density-value" class="text-amber-500">30%</span></label>
+                            <input type="range" id="word-density" min="10" max="80" value="30" step="5"
+                                class="w-20 h-2 bg-slate-900/80 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                        </div>
+                        
+                        <div id="expand-all-container" class="hidden">
+                            <label class="text-[10px] text-amber-700 uppercase tracking-wider block mb-1">Options</label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="expand-all-checkbox" class="w-3 h-3 bg-slate-900/80 border border-amber-700/30 rounded cursor-pointer">
+                                <span class="text-[10px] text-amber-500 uppercase tracking-widest">Expand All</span>
+                            </label>
+                        </div>
                     </div>
                     
-                    <div>
-                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">LLM Mode</label>
-                        <select id="llm-mode" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-xs uppercase tracking-widest rounded px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer">
-                            <option value="gemini" selected>Gemini</option>
-                            <option value="ollama">Ollama</option>
-                            <option value="huggingface">HuggingFace</option>
-                        </select>
-                    </div>
-                    
-                    <div id="expand-all-container" class="hidden">
-                        <label class="text-xs text-amber-700 uppercase tracking-wider block mb-1">Multi-Layer Options</label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" id="expand-all-checkbox" class="w-4 h-4 bg-slate-900/80 border border-amber-700/30 rounded cursor-pointer">
-                            <span class="text-xs text-amber-500 uppercase tracking-widest">Expand All</span>
-                        </label>
+                    <button id="trace-btn" class="px-5 py-1.5 bg-amber-900/30 hover:bg-amber-900/50 text-amber-400 border border-amber-700/30 rounded-lg text-xs uppercase tracking-widest transition-colors font-bold">
+                        Trace Roots
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Violin Plot -->
+            <div class="bg-slate-950 border border-amber-700/30 rounded-2xl p-5 shadow-[0_0_60px_rgba(180,83,9,0.15)]">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-sm font-bold text-amber-400 uppercase tracking-wider">Etymology Distribution</h2>
+                    <span class="text-[10px] text-amber-700 uppercase tracking-wider">Probability Density</span>
+                </div>
+                <div id="violin-plot-container" class="rounded-lg border border-amber-900/20 overflow-hidden" style="height: 210px;">
+                    <div class="flex items-center justify-center h-full text-amber-800/40 text-xs">
+                        Distribution plot will appear here
                     </div>
                 </div>
-                
-                <button id="trace-btn" class="px-6 py-2 bg-amber-900/30 hover:bg-amber-900/50 text-amber-400 border border-amber-700/30 rounded-lg text-sm uppercase tracking-widest transition-colors font-bold">
-                    Trace Roots
-                </button>
             </div>
         </div>
 
         <!-- Legend -->
-        <div class="flex justify-center gap-3 text-[10px] uppercase tracking-wider font-bold mb-4 flex-wrap">
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f87171]"></span> Latin</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#60a5fa]"></span> Greek</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#4ade80]"></span> Germanic</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#a855f7]"></span> Slavic</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#22d3ee]"></span> Baltic</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#10b981]"></span> Celtic</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#c084fc]"></span> PIE</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#fb923c]"></span> Romance</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f472b6]"></span> Semitic</div>
-            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#a78bfa]"></span> Indo-Iranian</div>
+        <div class="flex justify-center gap-3 text-[9px] uppercase tracking-wider font-bold mb-3 flex-wrap">
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f87171]"></span> Latin</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#60a5fa]"></span> Greek</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#4ade80]"></span> Germanic</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#facc15]"></span> Old English</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a855f7]"></span> Slavic</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#22d3ee]"></span> Baltic</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#10b981]"></span> Celtic</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#c084fc]"></span> PIE</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#fb923c]"></span> Romance</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f472b6]"></span> Semitic</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a78bfa]"></span> Indo-Iranian</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#78716c]"></span> Unknown</div>
         </div>
 
         <!-- Amphibian Button -->
-        <div class="flex justify-center mb-4">
-            <button id="amphibian-btn" class="px-4 py-2 bg-teal-900/30 hover:bg-teal-900/50 text-teal-400 border border-teal-700/30 rounded-lg text-xs uppercase tracking-widest transition-colors flex items-center gap-2 disabled:opacity-50">
+        <div class="flex justify-center mb-3">
+            <button id="amphibian-btn" class="px-3 py-1.5 bg-teal-900/30 hover:bg-teal-900/50 text-teal-400 border border-teal-700/30 rounded-lg text-[10px] uppercase tracking-widest transition-colors flex items-center gap-2 disabled:opacity-50">
                 <span>Find Amphibians</span>
-                <span class="text-[10px] opacity-60">(Connect Roots)</span>
+                <span class="text-[9px] opacity-60">(Connect Roots)</span>
             </button>
         </div>
 
         <!-- Visualization Container -->
-        <div id="root-vis-container" class="bg-[#0a0502] rounded-2xl border border-amber-900/20 overflow-hidden relative" style="height: 70vh;">
+        <div id="root-vis-container" class="bg-[#0a0502] rounded-2xl border border-amber-900/20 overflow-hidden relative" style="height: 60vh;">
             <div id="root-loading" class="absolute inset-0 flex items-center justify-center text-amber-700 text-lg hidden">
                 <span class="animate-pulse">Digging for roots...</span>
             </div>
             
             <!-- Tooltip -->
-            <div id="root-tooltip" class="absolute z-10 pointer-events-none bg-slate-900/95 border border-amber-500/30 p-3 rounded-lg shadow-xl text-xs max-w-[250px] hidden backdrop-blur-sm transition-opacity duration-200"></div>
+            <div id="root-tooltip" class="absolute z-10 pointer-events-none bg-slate-900/95 border border-amber-500/30 p-3 rounded-lg shadow-xl text-xs max-w-[400px] hidden backdrop-blur-sm transition-opacity duration-200"></div>
             
             <div id="root-content" class="w-full h-full">
                 <div class="flex items-center justify-center h-full text-amber-800/40 text-lg">
@@ -125,6 +162,227 @@
         let isMultiLayer = false;
         let expandedRoots = new Set(); // Track which roots have been expanded
         let currentSimulation = null; // Store current simulation
+        
+        // Generate mock violin plot data with random variations
+        function generateMockViolinData() {
+            const families = [
+                { name: 'Latin', color: '#f87171', baseWeight: 0.25 },
+                { name: 'Greek', color: '#60a5fa', baseWeight: 0.15 },
+                { name: 'Germanic', color: '#4ade80', baseWeight: 0.20 },
+                { name: 'Romance', color: '#fb923c', baseWeight: 0.18 },
+                { name: 'PIE', color: '#c084fc', baseWeight: 0.12 },
+                { name: 'Slavic', color: '#a855f7', baseWeight: 0.05 },
+                { name: 'Celtic', color: '#10b981', baseWeight: 0.03 },
+                { name: 'Semitic', color: '#f472b6', baseWeight: 0.02 }
+            ];
+            
+            return families.map(f => {
+                // Randomize mean and std for variety
+                const mean = Math.max(0.05, Math.min(0.95, f.baseWeight + (Math.random() - 0.5) * 0.15));
+                const std = Math.max(0.02, Math.min(0.12, f.baseWeight * 0.4 + Math.random() * 0.03));
+                
+                // Generate distribution points using kernel density estimation simulation
+                const points = [];
+                for (let i = 0; i < 100; i++) {
+                    const x = i / 99; // 0 to 1
+                    // Gaussian distribution
+                    const density = (1 / (std * Math.sqrt(2 * Math.PI))) * 
+                                  Math.exp(-0.5 * Math.pow((x - mean) / std, 2));
+                    points.push({ x, density: density * std * 3 }); // Scale for visibility
+                }
+                return { ...f, points, mean, std };
+            });
+        }
+        
+        // Render violin plot with smooth transitions
+        function renderViolinPlot(animate = false) {
+            const container = document.getElementById('violin-plot-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            
+            const margin = { top: 20, right: 20, bottom: 30, left: 60 };
+            const plotWidth = width - margin.left - margin.right;
+            const plotHeight = height - margin.top - margin.bottom;
+            
+            const data = generateMockViolinData();
+            
+            // Scales
+            const xScale = d3.scaleBand()
+                .domain(data.map(d => d.name))
+                .range([0, plotWidth])
+                .padding(0.3);
+            
+            const yScale = d3.scaleLinear()
+                .domain([0, 1])
+                .range([plotHeight, 0]);
+            
+            let svg = d3.select("#violin-plot-container svg");
+            let g;
+            
+            // Create SVG if it doesn't exist
+            if (svg.empty()) {
+                svg = d3.select("#violin-plot-container")
+                    .append("svg")
+                    .attr("width", "100%")
+                    .attr("height", "100%")
+                    .attr("viewBox", [0, 0, width, height]);
+                
+                g = svg.append("g")
+                    .attr("transform", `translate(${margin.left},${margin.top})`);
+                
+                // Add axes
+                g.append("g")
+                    .attr("class", "x-axis")
+                    .attr("transform", `translate(0,${plotHeight})`);
+                
+                g.append("g")
+                    .attr("class", "y-axis");
+                
+                // Y-axis label
+                svg.append("text")
+                    .attr("class", "y-label")
+                    .attr("transform", "rotate(-90)")
+                    .attr("x", -height / 2)
+                    .attr("y", 15)
+                    .attr("text-anchor", "middle")
+                    .attr("fill", "#d97706")
+                    .attr("font-size", "10px")
+                    .attr("font-weight", "bold")
+                    .text("Probability");
+            } else {
+                g = svg.select("g");
+            }
+            
+            // Update axes with transition
+            const xAxis = d3.axisBottom(xScale);
+            const yAxis = d3.axisLeft(yScale).ticks(5).tickFormat(d3.format(".0%"));
+            
+            const t = animate ? svg.transition().duration(800).ease(d3.easeCubicInOut) : svg;
+            
+            g.select(".x-axis")
+                .transition(t)
+                .call(xAxis)
+                .selectAll("text")
+                .attr("fill", "#d97706")
+                .attr("font-size", "9px")
+                .style("text-anchor", "end")
+                .attr("dx", "-.8em")
+                .attr("dy", ".15em")
+                .attr("transform", "rotate(-45)");
+            
+            g.select(".y-axis")
+                .transition(t)
+                .call(yAxis)
+                .selectAll("text")
+                .attr("fill", "#d97706")
+                .attr("font-size", "9px");
+            
+            g.selectAll(".domain, .tick line")
+                .attr("stroke", "#78716c")
+                .attr("stroke-opacity", 0.3);
+            
+            // Bind data to violin groups
+            const violinGroups = g.selectAll(".violin-group")
+                .data(data, d => d.name);
+            
+            // Enter new violins
+            const violinEnter = violinGroups.enter()
+                .append("g")
+                .attr("class", "violin-group");
+            
+            violinEnter.append("path")
+                .attr("class", "violin-right");
+            
+            violinEnter.append("path")
+                .attr("class", "violin-left");
+            
+            violinEnter.append("line")
+                .attr("class", "violin-median");
+            
+            // Update all violins (enter + update)
+            const violinUpdate = violinEnter.merge(violinGroups);
+            
+            violinUpdate.each(function(family) {
+                const x = xScale(family.name);
+                const violinWidth = xScale.bandwidth();
+                
+                // Scale density to violin width
+                const maxDensity = d3.max(family.points, d => d.density);
+                const densityScale = d3.scaleLinear()
+                    .domain([0, maxDensity])
+                    .range([0, violinWidth / 2]);
+                
+                // Create violin path (right side)
+                const rightArea = d3.area()
+                    .x0(x + violinWidth / 2)
+                    .x1(d => x + violinWidth / 2 + densityScale(d.density))
+                    .y(d => yScale(d.x))
+                    .curve(d3.curveCatmullRom);
+                
+                // Create violin path (left side, mirrored)
+                const leftArea = d3.area()
+                    .x0(d => x + violinWidth / 2 - densityScale(d.density))
+                    .x1(x + violinWidth / 2)
+                    .y(d => yScale(d.x))
+                    .curve(d3.curveCatmullRom);
+                
+                // Update right side with transition
+                d3.select(this).select(".violin-right")
+                    .datum(family.points)
+                    .transition(t)
+                    .attr("d", rightArea)
+                    .attr("fill", family.color)
+                    .attr("stroke", family.color)
+                    .attr("fill-opacity", 0.6)
+                    .attr("stroke-width", 2)
+                    .attr("stroke-opacity", 0.9);
+                
+                // Update left side with transition
+                d3.select(this).select(".violin-left")
+                    .datum(family.points)
+                    .transition(t)
+                    .attr("d", leftArea)
+                    .attr("fill", family.color)
+                    .attr("stroke", family.color)
+                    .attr("fill-opacity", 0.6)
+                    .attr("stroke-width", 2)
+                    .attr("stroke-opacity", 0.9);
+                
+                // Update median line with transition
+                d3.select(this).select(".violin-median")
+                    .transition(t)
+                    .attr("x1", x + violinWidth / 2 - 8)
+                    .attr("x2", x + violinWidth / 2 + 8)
+                    .attr("y1", yScale(family.mean))
+                    .attr("y2", yScale(family.mean))
+                    .attr("stroke", "#fbbf24")
+                    .attr("stroke-width", 3)
+                    .attr("stroke-linecap", "round");
+            });
+            
+            // Remove old violins
+            violinGroups.exit().remove();
+        }
+        
+        // Render on load
+        setTimeout(() => renderViolinPlot(false), 100);
+        
+        // Update violin plot when text changes
+        let textUpdateTimeout;
+        document.getElementById('text-input').addEventListener('input', function(e) {
+            // Debounce updates to avoid excessive re-renders
+            clearTimeout(textUpdateTimeout);
+            textUpdateTimeout = setTimeout(() => {
+                if (e.target.value.trim().length > 0) {
+                    renderViolinPlot(true); // Animate the update
+                }
+            }, 500); // Wait 500ms after user stops typing
+        });
+        
+        // Update density value display (percentage)
+        document.getElementById('word-density').addEventListener('input', function(e) {
+            document.getElementById('density-value').textContent = e.target.value + '%';
+        });
         
         // Show/hide expand all option based on depth
         document.getElementById('root-depth-select').addEventListener('change', function(e) {
@@ -165,6 +423,7 @@
                                     type: 'deeper',
                                     meaning: dr.meaning,
                                     family: dr.family,
+                                    etymology_path: dr.etymology_path,
                                     color: getFamilyColor(dr.family),
                                     x: (parentNode.x || 0) + Math.cos(angle) * offsetRadius,
                                     y: (parentNode.y || 0) + Math.sin(angle) * offsetRadius,
@@ -183,7 +442,8 @@
                                 const newLink = {
                                     source: `root_${r.root}`,
                                     target: deeperId,
-                                    type: 'deeper'
+                                    type: 'deeper',
+                                    targetColor: getFamilyColor(dr.family)
                                 };
                                 currentLinks.push(newLink);
                                 newLinks.push(newLink);
@@ -249,79 +509,101 @@
         const getFamilyColor = (family) => {
             if (!family) return "#78716c";
             const f = family.toLowerCase();
-            // Romance
+            
+            // PROTO-LANGUAGES (check these first to avoid confusion)
+            if (f.includes('pie') || (f.includes('proto') && f.includes('indo-european'))) return "#c084fc";
+            if (f.includes('proto-italic')) return "#f87171"; // Latin red for Proto-Italic
+            if (f.includes('proto-hellenic')) return "#60a5fa"; // Greek blue for Proto-Hellenic
+            if (f.includes('proto-germanic')) return "#4ade80"; // Germanic green
+            if (f.includes('proto-slavic')) return "#9333ea";
+            if (f.includes('proto-baltic')) return "#0891b2";
+            if (f.includes('proto-celtic')) return "#059669";
+            if (f.includes('proto-indo-iranian')) return "#9333ea";
+            if (f.includes('proto-semitic')) return "#ec4899";
+            if (f.includes('proto-uralic') || f.includes('proto-finno')) return "#0284c7";
+            if (f.includes('proto-turkic')) return "#7c3aed";
+            if (f.includes('proto-dravidian')) return "#b91c1c";
+            
+            // ROMANCE branch
             if (f.includes('latin') && !f.includes('proto')) return "#f87171";
+            if (f.includes('old french') || f.includes('middle french')) return "#fb923c";
             if (f.includes('french') || f.includes('romance')) return "#fb923c";
             if (f.includes('italian')) return "#fca5a5";
             if (f.includes('spanish') || f.includes('portuguese')) return "#f97316";
-            // Greek
+            if (f.includes('vulgar latin')) return "#f87171";
+            
+            // GREEK branch
+            if (f.includes('ancient greek') || f.includes('classical greek')) return "#60a5fa";
+            if (f.includes('koine greek') || f.includes('mycenaean')) return "#60a5fa";
             if (f.includes('greek') && !f.includes('proto')) return "#60a5fa";
             if (f.includes('hellenic')) return "#60a5fa";
-            // Germanic
-            if (f.includes('german') && !f.includes('proto')) return "#4ade80";
-            if (f.includes('gothic')) return "#4ade80";
-            if (f.includes('english') && f.includes('old')) return "#facc15";
+            
+            // GERMANIC branch
+            if (f.includes('old english') || f.includes('anglo-saxon')) return "#facc15";
             if (f.includes('anglo')) return "#facc15";
+            if (f.includes('middle english')) return "#facc15";
+            if (f.includes('old norse') || f.includes('old icelandic')) return "#86efac";
             if (f.includes('norse') || f.includes('scandinavian')) return "#86efac";
+            if (f.includes('gothic')) return "#4ade80";
+            if (f.includes('old high german') || f.includes('middle high german')) return "#4ade80";
+            if (f.includes('german') && !f.includes('proto')) return "#4ade80";
             if (f.includes('dutch') || f.includes('frisian')) return "#a3e635";
-            // Slavic
-            if (f.includes('slavic') && f.includes('proto')) return "#9333ea";
-            if (f.includes('church slavonic')) return "#a855f7";
+            
+            // SLAVIC branch
+            if (f.includes('church slavonic') || f.includes('old church slavonic')) return "#a855f7";
             if (f.includes('russian') || f.includes('east slavic')) return "#c084fc";
             if (f.includes('polish') || f.includes('czech') || f.includes('slovak') || f.includes('west slavic')) return "#d8b4fe";
             if (f.includes('serbian') || f.includes('croatian') || f.includes('bulgarian') || f.includes('south slavic')) return "#e9d5ff";
             if (f.includes('slavic')) return "#a855f7";
-            // Baltic
-            if (f.includes('baltic') && f.includes('proto')) return "#0891b2";
-            if (f.includes('lithuanian') || f.includes('latvian')) return "#06b6d4";
+            
+            // BALTIC branch
+            if (f.includes('lithuanian') || f.includes('latvian') || f.includes('old prussian')) return "#06b6d4";
             if (f.includes('baltic')) return "#22d3ee";
-            // Celtic
-            if (f.includes('celtic') && f.includes('proto')) return "#059669";
+            
+            // CELTIC branch
+            if (f.includes('old irish') || f.includes('middle irish')) return "#10b981";
             if (f.includes('irish') || f.includes('gaelic') || f.includes('welsh') || f.includes('breton')) return "#10b981";
+            if (f.includes('gaulish')) return "#10b981";
             if (f.includes('celtic')) return "#14b8a6";
-            // Indo-Iranian
+            
+            // INDO-IRANIAN branch
             if (f.includes('sanskrit') || f.includes('vedic')) return "#a78bfa";
-            if (f.includes('persian') || f.includes('farsi') || f.includes('avestan')) return "#e879f9";
+            if (f.includes('avestan') || f.includes('old persian')) return "#e879f9";
+            if (f.includes('persian') || f.includes('farsi')) return "#e879f9";
             if (f.includes('hindi') || f.includes('urdu') || f.includes('indo-aryan')) return "#f0abfc";
-            if (f.includes('indo-iranian') && f.includes('proto')) return "#9333ea";
-            // Proto-Indo-European
-            if (f.includes('pie') || (f.includes('proto') && f.includes('indo-european'))) return "#c084fc";
-            if (f.includes('proto-germanic')) return "#4ade80";
-            // Semitic
-            if (f.includes('proto-semitic')) return "#ec4899";
+            if (f.includes('indo-iranian')) return "#9333ea";
+            
+            // SEMITIC branch
             if (f.includes('hebrew')) return "#f472b6";
             if (f.includes('arabic')) return "#fb7185";
             if (f.includes('aramaic')) return "#f9a8d4";
             if (f.includes('phoenician')) return "#f59e0b";
             if (f.includes('akkadian')) return "#ec4899";
-            // Uralic
-            if (f.includes('proto-uralic') || f.includes('proto-finno')) return "#0284c7";
+            
+            // URALIC branch
             if (f.includes('finnish') || f.includes('hungarian') || f.includes('uralic') || f.includes('estonian')) return "#0ea5e9";
-            // Turkic
-            if (f.includes('proto-turkic')) return "#7c3aed";
-            if (f.includes('turkish') || f.includes('turkic') || f.includes('tatar')) return "#8b5cf6";
-            // Dravidian
-            if (f.includes('proto-dravidian')) return "#b91c1c";
+            
+            // TURKIC branch
+            if (f.includes('turkish') || f.includes('turkic') || f.includes('tatar') || f.includes('old turkic')) return "#8b5cf6";
+            
+            // DRAVIDIAN branch
             if (f.includes('tamil') || f.includes('telugu') || f.includes('dravidian')) return "#dc2626";
-            // Sino-Tibetan
-            if (f.includes('chinese') || f.includes('sino-tibetan') || f.includes('tibetan')) return "#ea580c";
-            // Other ancient
+            
+            // SINO-TIBETAN branch
+            if (f.includes('chinese') || f.includes('sino-tibetan') || f.includes('tibetan') || f.includes('old chinese')) return "#ea580c";
+            
+            // OTHER ancient languages
             if (f.includes('sumerian')) return "#ec4899";
             if (f.includes('egyptian')) return "#fbbf24";
-            // Afro-Asiatic
             if (f.includes('berber') || f.includes('cushitic')) return "#f97316";
-            // Kartvelian
             if (f.includes('georgian') || f.includes('kartvelian')) return "#84cc16";
-            // Japonic
             if (f.includes('japanese') || f.includes('japonic')) return "#f43f5e";
-            // Austronesian
             if (f.includes('austronesian') || f.includes('malay') || f.includes('tagalog')) return "#14b8a6";
-            // Armenian
             if (f.includes('armenian')) return "#f59e0b";
-            // Albanian
             if (f.includes('albanian')) return "#06b6d4";
-            // Default
-            return "#fbbf24";
+            
+            // Default (Unknown/Unclassified) - gray
+            return "#78716c";
         };
 
         // Main trace function
@@ -334,6 +616,7 @@
 
             const llmMode = document.getElementById('llm-mode').value;
             const depth = document.getElementById('root-depth-select').value;
+            const wordDensityPercent = parseInt(document.getElementById('word-density').value);
             
             const loading = document.getElementById('root-loading');
             const content = document.getElementById('root-content');
@@ -345,7 +628,7 @@
                 const res = await fetch(`${API_BASE_URL}/api/trace_roots`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text, llm_mode: llmMode, depth: depth })
+                    body: JSON.stringify({ text, llm_mode: llmMode, depth: depth, word_density_percent: wordDensityPercent })
                 });
                 
                 if (!res.ok) throw new Error("Trace failed");
@@ -390,6 +673,7 @@
                             meaning: r.meaning, 
                             family: r.family,
                             ancestor: r.ancestor,
+                            etymology_path: r.etymology_path,
                             color: getFamilyColor(r.family)
                         });
                         nodeSet.add(rootId);
@@ -420,18 +704,7 @@
                     });
                 });
 
-                // Connect roots of the same family
-                for (let i = 0; i < currentRoots.length; i++) {
-                    for (let j = i + 1; j < currentRoots.length; j++) {
-                        if (currentRoots[i].family && currentRoots[j].family && currentRoots[i].family === currentRoots[j].family) {
-                            currentLinks.push({ 
-                                source: `root_${currentRoots[i].root}`, 
-                                target: `root_${currentRoots[j].root}`, 
-                                type: 'family' 
-                            });
-                        }
-                    }
-                }
+                // Do NOT connect roots of the same family - removed to reduce clutter
 
                 // Add compound words (words with multiple roots from different families)
                 compounds.forEach(comp => {
@@ -446,11 +719,13 @@
                         });
                         nodeSet.add(compId);
                         
-                        // Connect to each root
+                        // Connect to each root - ensure all roots are connected
                         comp.roots.forEach(rootName => {
                             const rootId = `root_${rootName}`;
                             if (nodeSet.has(rootId)) {
                                 currentLinks.push({ source: compId, target: rootId, type: 'compound' });
+                            } else {
+                                console.warn(`Root ${rootName} not found for compound word ${comp.word}`);
                             }
                         });
                     }
@@ -497,7 +772,9 @@
             
             const familyKeys = Object.keys(familyGroups);
             const angleStep = (2 * Math.PI) / Math.max(familyKeys.length, 1);
-            const radius = Math.min(width, height) * 0.28;
+            // Increase radius based on total nodes for better spread
+            const baseRadius = Math.min(width, height) * 0.32;
+            const radius = baseRadius * (graphNodes.length > 80 ? 1.3 : graphNodes.length > 40 ? 1.15 : 1.0);
             
             familyKeys.forEach((family, i) => {
                 const angle = i * angleStep;
@@ -509,14 +786,17 @@
                 });
             });
 
-            // Calculate text width for collision detection
+            // Calculate text width for collision detection - scale based on node count
+            const nodeCount = graphNodes.length;
+            const spacingMultiplier = nodeCount > 100 ? 1.8 : nodeCount > 50 ? 1.4 : 1.0;
+            
             graphNodes.forEach(n => {
                 const textLength = n.label ? n.label.length : 5;
-                n.textWidth = textLength * 5.5; // Approximate pixel width
+                n.textWidth = textLength * 6.5; // Approximate pixel width (increased)
                 n.collisionRadius = Math.max(
-                    (n.type === 'root' ? 10 : n.type === 'compound' ? 9 : n.type === 'poem' ? 8 : 6),
-                    n.textWidth / 2
-                );
+                    (n.type === 'root' ? 14 : n.type === 'compound' ? 12 : n.type === 'poem' ? 10 : 8),
+                    n.textWidth / 2 + 8 // Add padding around text
+                ) * spacingMultiplier;
             });
             
             // CRITICAL: Check which nodes have positions
@@ -538,48 +818,53 @@
                 }
             });
 
+            // Dynamic force parameters based on node density
+            const linkDistanceMultiplier = nodeCount > 100 ? 2.0 : nodeCount > 50 ? 1.5 : 1.0;
+            const chargeStrength = nodeCount > 100 ? -300 : nodeCount > 50 ? -220 : -150;
+            
             const simulation = d3.forceSimulation(graphNodes)
                 .force("link", d3.forceLink(graphLinks).id(d => d.id).distance(d => {
-                    if (d.type === 'deeper') return 60;
-                    if (d.type === 'strong') return 45;
-                    if (d.type === 'compound') return 55;
-                    if (d.type === 'amphibian') return 50;
-                    if (d.type === 'family') return 45;
-                    return 60;
-                }).strength(d => d.type === 'family' ? 0.3 : 1))
-                .force("charge", d3.forceManyBody().strength(d => d.type === 'root' ? -150 : -80))
-                .force("center", d3.forceCenter(width / 2, height / 2).strength(0.03))
-                .force("collide", d3.forceCollide().radius(d => d.collisionRadius + 5).strength(0.8))
-                .force("family", d3.forceX(d => d.familyX || width / 2).strength(d => d.type === 'root' ? 0.5 : 0.05))
-                .force("familyY", d3.forceY(d => d.familyY || height / 2).strength(d => d.type === 'root' ? 0.5 : 0.05))
-                .alphaDecay(0.008)
-                .velocityDecay(0.4);
+                    const base = d.type === 'deeper' ? 80 
+                        : d.type === 'strong' ? 70 
+                        : d.type === 'compound' ? 85 
+                        : d.type === 'amphibian' ? 75 
+                        : d.type === 'family' ? 60 
+                        : 90;
+                    return base * linkDistanceMultiplier;
+                }).strength(d => d.type === 'family' ? 0.2 : 0.7))
+                .force("charge", d3.forceManyBody().strength(d => d.type === 'root' ? chargeStrength : chargeStrength * 0.6))
+                .force("center", d3.forceCenter(width / 2, height / 2).strength(0.02))
+                .force("collide", d3.forceCollide().radius(d => d.collisionRadius + 12).strength(0.9).iterations(3))
+                .force("family", d3.forceX(d => d.familyX || width / 2).strength(d => d.type === 'root' ? 0.4 : 0.03))
+                .force("familyY", d3.forceY(d => d.familyY || height / 2).strength(d => d.type === 'root' ? 0.4 : 0.03))
+                .alphaDecay(0.006)
+                .velocityDecay(0.35);
             
             // Store simulation reference for expansion
             currentSimulation = simulation;
 
             const link = g.append("g")
-                .attr("stroke-opacity", 0.5)
+                .attr("stroke-opacity", 0.6)
                 .selectAll("line")
                 .data(graphLinks)
                 .join("line")
                 .attr("stroke", d => {
-                    if (d.type === 'deeper') return "#a78bfa";
+                    if (d.type === 'deeper') return d.targetColor || "#a78bfa"; // Use target node color
                     if (d.type === 'compound') return "#f59e0b";
                     if (d.type === 'amphibian') return "#2dd4bf";
-                    if (d.type === 'family') return "#a8a29e";
-                    return d.type === 'strong' ? "#d97706" : "#64748b";
+                    if (d.type === 'strong') return "#d97706"; // Orange for word-to-root
+                    return "#64748b"; // Gray for cousins (weak)
                 })
                 .attr("stroke-width", d => {
-                    if (d.type === 'deeper') return 2.0;
                     if (d.type === 'compound') return 2.0;
-                    if (d.type === 'family') return 1.0;
-                    return d.type === 'strong' || d.type === 'amphibian' ? 1.5 : 0.8;
+                    if (d.type === 'strong') return 2.0; // Thicker orange lines
+                    if (d.type === 'deeper') return 1.5; // Medium for deeper
+                    return 0.8; // Thin for cousins and amphibians
                 })
                 .attr("stroke-dasharray", d => {
-                    if (d.type === 'deeper') return "2,2";
-                    if (d.type === 'family') return "4,2";
-                    return d.type === 'strong' || d.type === 'amphibian' || d.type === 'compound' ? "none" : "3,3";
+                    if (d.type === 'deeper') return "4,3"; // Dashed for deeper roots
+                    if (d.type === 'weak') return "3,3"; // Dashed for cousins
+                    return "none"; // Solid for strong, compound, amphibian
                 });
 
             const node = g.append("g")
@@ -607,9 +892,9 @@
                 .attr("fill", d => {
                     if (d.type === 'root') return d.color;
                     if (d.type === 'deeper') return d.color;
-                    if (d.type === 'compound') return "#f59e0b";
+                    if (d.type === 'compound') return "#ffffff";  // White for compound words
                     if (d.type === 'amphibian') return "#2dd4bf";
-                    if (d.type === 'poem') return d.parentColor;
+                    if (d.type === 'poem') return "#ffffff"; // White for written words
                     return "#475569";
                 })
                 .attr("stroke", d => {
@@ -648,15 +933,15 @@
                 .attr("y", 4)
                 .attr("font-family", "monospace")
                 .attr("font-size", d => {
-                    if (d.type === 'root') return "11px";
-                    if (d.type === 'compound') return "10px";
-                    if (d.type === 'poem') return "10px";
-                    return "9px";
+                    if (d.type === 'root') return "14px";  // 11 * 1.3 ≈ 14
+                    if (d.type === 'compound') return "15px";  // Bigger for compound words
+                    if (d.type === 'poem') return "13px";  // 10 * 1.3 = 13
+                    return "12px";  // 9 * 1.3 ≈ 12
                 })
                 .attr("font-weight", d => (d.type === 'poem' || d.type === 'amphibian' || d.type === 'compound') ? "bold" : "normal")
                 .attr("fill", d => {
                     if (d.type === 'root') return "#fbbf24";
-                    if (d.type === 'compound') return "#fde047";
+                    if (d.type === 'compound') return "#ffffff";  // White for compound words
                     if (d.type === 'poem') return "#e2e8f0";
                     if (d.type === 'amphibian') return "#f1f5f9";
                     return "#64748b";
@@ -670,16 +955,25 @@
 
                 tooltip.style.display = "block";
                 tooltip.style.opacity = "1";
-                let content = `<strong class="text-amber-400">${d.label}</strong>`;
+                let content = `<strong class="text-amber-400 text-sm">${d.label}</strong>`;
                 if (d.type === 'root' || d.type === 'deeper') {
-                    content += `<br/><span class="text-gray-400">${d.family}</span>`;
-                    content += `<br/><span class="italic text-gray-300">${d.meaning}</span>`;
-                    if (d.ancestor) {
+                    content += `<br/><span class="text-gray-400 text-xs">${d.family}</span>`;
+                    content += `<br/><span class="italic text-gray-300 text-xs">${d.meaning}</span>`;
+                    
+                    // Prioritize etymology_path if available (new structured format)
+                    if (d.etymology_path) {
+                        content += `<br/><div class="mt-2 pt-2 border-t border-amber-500/30 text-[11px] text-amber-100 leading-relaxed">
+                            <span class="uppercase tracking-wider opacity-70 text-amber-400 font-bold">Etymology:</span><br/>
+                            <span class="text-gray-200">${d.etymology_path}</span>
+                        </div>`;
+                    } else if (d.ancestor) {
+                        // Fallback to old ancestor format
                         content += `<br/><div class="mt-2 pt-1 border-t border-white/10 text-[10px] text-purple-300">
                             <span class="uppercase tracking-wider opacity-70">Deep Roots:</span><br/>
                             ${d.ancestor}
                         </div>`;
                     }
+                    
                     if (d.type === 'root' && isMultiLayer && deeperRootsMap[d.label] && !expandedRoots.has(d.label)) {
                         content += `<br/><div class="mt-2 pt-1 border-t border-amber-500/30 text-[10px] text-amber-300">
                             <span class="uppercase tracking-wider">🔍 Click to expand deeper roots</span>
@@ -850,6 +1144,7 @@
                         type: 'deeper',
                         meaning: dr.meaning,
                         family: dr.family,
+                        etymology_path: dr.etymology_path,
                         color: getFamilyColor(dr.family),
                         x: (parentNode.x || 0) + Math.cos(angle) * offsetRadius,
                         y: (parentNode.y || 0) + Math.sin(angle) * offsetRadius,
@@ -870,7 +1165,8 @@
                     const newLink = {
                         source: `root_${rootLabel}`,
                         target: deeperId,
-                        type: 'deeper'
+                        type: 'deeper',
+                        targetColor: getFamilyColor(dr.family)
                     };
                     currentLinks.push(newLink);
                     newLinks.push(newLink);
@@ -1005,6 +1301,20 @@
         // Event listeners
         document.getElementById('trace-btn').addEventListener('click', traceRoots);
         document.getElementById('amphibian-btn').addEventListener('click', findAmphibians);
+        
+        // Resize handler for violin plot
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                const svg = d3.select("#violin-plot-container svg");
+                if (!svg.empty()) {
+                    // Clear and re-render on resize
+                    d3.select("#violin-plot-container").html('');
+                    renderViolinPlot(false);
+                }
+            }, 250);
+        });
     </script>
 </body>
 </html>
