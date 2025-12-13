@@ -4,6 +4,7 @@ A FastAPI server that provides etymological root tracing and visualization.
 """
 
 import os
+import re
 import uvicorn
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File
@@ -284,9 +285,10 @@ async def transcribe_audio(audio: UploadFile = File(...), mode: str = "phonetic"
             transcription = response.text.strip()
             
             # Clean up any mode labels that might have been added
-            # Remove patterns like [Phonetic], [Translation], etc. at the start
-            import re
-            transcription = re.sub(r'^\s*\[(Phonetic|Translation|Phrase|Audio)\]\s*', '', transcription, flags=re.IGNORECASE)
+            # Remove patterns like [Phonetic], [Translation], etc. anywhere in the text
+            transcription = re.sub(r'\[\s*(Phonetic|Translation|Phrase|Audio|Mode)\s*\]\s*', '', transcription, flags=re.IGNORECASE)
+            # Also remove common header patterns
+            transcription = re.sub(r'^(Phonetic|Translation|Phrase):\s*', '', transcription, flags=re.IGNORECASE)
             transcription = transcription.strip()
             
             print(f"Transcription complete: {len(transcription)} characters")
