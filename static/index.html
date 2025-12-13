@@ -51,6 +51,24 @@
                     placeholder="Enter your text here to trace its etymological roots..."
                 ></textarea>
                 
+                <!-- Microphone Button and Mode Selector -->
+                <div class="flex justify-between items-end mb-2">
+                    <div>
+                        <label class="text-[10px] text-amber-700 uppercase tracking-wider block mb-1">Audio Mode</label>
+                        <select id="audio-mode" class="bg-slate-900/80 border border-amber-700/30 text-amber-500 text-[10px] uppercase tracking-widest rounded px-2 py-1.5 focus:outline-none focus:border-amber-500 cursor-pointer">
+                            <option value="phonetic" selected>Phonetic</option>
+                            <option value="translation">Translation</option>
+                            <option value="phrase">Phrase</option>
+                        </select>
+                    </div>
+                    <button id="mic-btn" class="px-3 py-1.5 bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-700/30 rounded-lg text-[10px] uppercase tracking-widest transition-colors flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                        <span id="mic-status">Record Audio</span>
+                    </button>
+                </div>
+                
                 <!-- Controls -->
                 <div class="flex justify-between items-center mt-3">
                     <div class="flex gap-3 items-center flex-wrap">
@@ -1304,6 +1322,120 @@
         // Event listeners
         document.getElementById('trace-btn').addEventListener('click', traceRoots);
         document.getElementById('amphibian-btn').addEventListener('click', findAmphibians);
+        
+        // Audio Recording functionality
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        
+        document.getElementById('mic-btn').addEventListener('click', toggleRecording);
+        
+        async function toggleRecording() {
+            const micBtn = document.getElementById('mic-btn');
+            const micStatus = document.getElementById('mic-status');
+            
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    
+                    // Try different MIME types based on browser support
+                    let mimeType = 'audio/webm';
+                    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+                        mimeType = 'audio/webm;codecs=opus';
+                    } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
+                        mimeType = 'audio/ogg;codecs=opus';
+                    } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                        mimeType = 'audio/mp4';
+                    }
+                    
+                    console.log('Recording with MIME type:', mimeType);
+                    mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
+                    audioChunks = [];
+                    
+                    mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) {
+                            audioChunks.push(event.data);
+                            console.log('Audio chunk received:', event.data.size, 'bytes');
+                        }
+                    };
+                    
+                    mediaRecorder.onstop = async () => {
+                        console.log('Recording stopped. Total chunks:', audioChunks.length);
+                        const audioBlob = new Blob(audioChunks, { type: mimeType });
+                        console.log('Audio blob created:', audioBlob.size, 'bytes, type:', audioBlob.type);
+                        await transcribeAudio(audioBlob);
+                        stream.getTracks().forEach(track => track.stop());
+                    };
+                    
+                    // Request data every 100ms to ensure we get all audio
+                    mediaRecorder.start(100);
+                    isRecording = true;
+                    micBtn.classList.remove('bg-red-900/30', 'hover:bg-red-900/50', 'text-red-400', 'border-red-700/30');
+                    micBtn.classList.add('bg-green-900/30', 'hover:bg-green-900/50', 'text-green-400', 'border-green-700/30', 'animate-pulse');
+                    micStatus.textContent = 'Recording...';
+                } catch (error) {
+                    console.error('Error accessing microphone:', error);
+                    alert('Could not access microphone. Please check permissions.');
+                }
+            } else {
+                mediaRecorder.stop();
+                isRecording = false;
+                micBtn.classList.remove('bg-green-900/30', 'hover:bg-green-900/50', 'text-green-400', 'border-green-700/30', 'animate-pulse');
+                micBtn.classList.add('bg-red-900/30', 'hover:bg-red-900/50', 'text-red-400', 'border-red-700/30');
+                micStatus.textContent = 'Processing...';
+            }
+        }
+        
+        async function transcribeAudio(audioBlob) {
+            const micStatus = document.getElementById('mic-status');
+            
+            try {
+                // Get selected audio mode
+                const audioMode = document.getElementById('audio-mode').value;
+                console.log('Transcribing with mode:', audioMode);
+                
+                // Create FormData to send audio file
+                const formData = new FormData();
+                formData.append('audio', audioBlob, 'recording.webm');
+                formData.append('mode', audioMode);
+                
+                const response = await fetch(`${API_BASE_URL}/api/transcribe_audio?mode=${audioMode}`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) throw new Error('Transcription failed');
+                
+                const data = await response.json();
+                
+                // Insert transcription into text input
+                const textInput = document.getElementById('text-input');
+                const transcription = data.transcription || '';
+                const mode = data.mode || audioMode;
+                
+                // Add mode prefix
+                const modePrefix = mode === 'phonetic' ? '[Phonetic] ' : 
+                                   mode === 'translation' ? '[Translation] ' : 
+                                   '[Phrase] ';
+                
+                if (textInput.value.trim()) {
+                    textInput.value += '\n\n' + modePrefix + transcription;
+                } else {
+                    textInput.value = modePrefix + transcription;
+                }
+                
+                micStatus.textContent = 'Record Audio';
+                
+                // Optional: Show a success message
+                console.log('Transcription complete:', transcription);
+                console.log('Mode:', mode);
+                
+            } catch (error) {
+                console.error('Transcription error:', error);
+                micStatus.textContent = 'Record Audio';
+                alert('Transcription failed. Please try again.');
+            }
+        }
         
         // Resize handler for violin plot
         let resizeTimeout;

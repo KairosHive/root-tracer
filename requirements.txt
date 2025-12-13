@@ -5,6 +5,7 @@
 fastapi>=0.104.0
 uvicorn[standard]>=0.24.0
 pydantic>=2.0.0
+python-multipart>=0.0.6
 
 # --- Environment Variables ---
 python-dotenv>=1.0.0
@@ -12,6 +13,7 @@ python-dotenv>=1.0.0
 # --- LLM Integration ---
 # Gemini (Google AI)
 google-generativeai>=0.3.0
+google-genai>=1.0.0
 
 # Optional: Ollama (local)
 requests>=2.31.0
@@ -20,3 +22,4 @@ requests>=2.31.0
 # Uncomment these if you want to use HuggingFace models
 # transformers>=4.35.0
 # torch>=2.1.0
+

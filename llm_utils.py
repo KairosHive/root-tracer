@@ -122,10 +122,17 @@ def trace_roots_with_llm(
     total_words = len(text.split())
     estimated_content_words = int(total_words * 0.6)
     
-    # For short texts (<=10 words), analyze ALL words. For longer texts, apply density percentage
-    if total_words <= 10:
+    # Check if text appears to be constructed/invented language (capitalized nonsense words)
+    words = text.split()
+    # Heuristic: if >50% of words start with capital and don't look like common words, it's likely invented
+    capitalized_count = sum(1 for w in words if w and w[0].isupper())
+    looks_invented = capitalized_count / len(words) > 0.5 if words else False
+    
+    # For short texts (<=20 words) OR invented languages, analyze ALL words
+    if total_words <= 20 or looks_invented:
         actual_target = total_words
-        print(f"Short text with {total_words} words - analyzing ALL words")
+        mode_reason = "invented/constructed language" if looks_invented else "short text"
+        print(f"{mode_reason.capitalize()} with {total_words} words - analyzing ALL words")
     else:
         # Calculate target word count from percentage (clamp between 10-80%)
         density_pct = max(10, min(80, word_density_percent)) / 100.0
@@ -140,14 +147,16 @@ Ensure that the 'cousins' (related words) you suggest are IN THAT SAME LANGUAGE.
 """
 
     # Add word density instruction
-    if total_words <= 10:
+    if total_words <= 20 or looks_invented:
         density_instruction = f"""
-WORD SELECTION RULE - SHORT TEXT MODE:
-- This is a SHORT TEXT with {total_words} words
-- ANALYZE ALL {total_words} WORDS in the text
+WORD SELECTION RULE - FULL ANALYSIS MODE:
+- Text has {total_words} words - ANALYZE EVERY SINGLE WORD
+- MANDATORY: Create a root entry for ALL {total_words} words without exception
 - Do NOT skip any words - every word must be traced
-- Even function words should be analyzed if present
-- For unknown/invented words, break them down into component roots
+- For invented/constructed words: REQUIRED to break into phonetic components
+- Match phonetic patterns to roots from any language family
+- NEVER return empty results - every word MUST have at least one root identified
+- Even short words like "poo", "Wah" must be analyzed
 """
     else:
         density_instruction = f"""
@@ -180,17 +189,19 @@ You are an expert etymologist. Provide STRUCTURED etymological traces showing th
 Text: "{text}"
 {lang_instruction}
 
-HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS:
-If you encounter words that don't exist in standard dictionaries (invented words, neologisms, fantasy names, etc.):
-1. MANDATORY: Analyze the word structure to identify recognizable root components
-2. Break down the word into morphological parts (prefixes, roots, suffixes)
-3. Identify the etymological origin of EACH component separately
+HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS (CRITICAL - NEVER SKIP):
+For ANY word not in standard dictionaries (invented words, neologisms, fantasy names, constructed words):
+1. MANDATORY: You MUST analyze EVERY word - no exceptions
+2. Break down into syllables and identify phonetic patterns that resemble known roots
+3. Match phonetic components to roots from ANY language family (Latin, Greek, Sanskrit, Arabic, Germanic, Slavic, etc.)
 4. Examples:
-   - "bernetismo" → "bernet-" (possibly from Germanic "bern" = bear) + "-ismo" (Latin/Greek suffix = doctrine/practice)
-   - "creoptycantherium" → "creo-" (Latin = create) + "pty-" (Greek = fold/wing) + "canth-" (Greek = thorn/spine) + "-erium" (Greek suffix = place)
-   - "salamedran" → "sala-" (Latin = hall/room) + "medr-" (unknown) + "-an" (Latin suffix = pertaining to)
-5. Even if unsure, provide the BEST POSSIBLE ANALYSIS of component parts
-6. NEVER return empty results for unknown words - always attempt decomposition
+   - "bernetismo" → "bernet-" (Germanic "bern" = bear) + "-ismo" (Greek/Latin suffix = doctrine)
+   - "Birum" → "bir-" (resembles Turkish "bir" = one, or Germanic "beer" = bear) + "-um" (Latin neuter suffix)
+   - "Takaru" → "tak-" (Japanese "taka" = high/hawk) + "-aru" (Japanese verb ending = to exist)
+   - "Baruti" → "bar-" (Semitic "bar" = son/child) + "-uti" (Bantu suffix or Latin diminutive)
+5. PHONETIC MATCHING: Match sounds to any similar-sounding roots across world languages
+6. ALWAYS provide analysis - returning empty results is NOT ALLOWED
+7. For completely unrecognizable words: break into CV (consonant-vowel) patterns and find closest phonetic matches
 
 OUTPUT FORMAT - Follow these EXACT examples:
 
@@ -344,17 +355,19 @@ CRITICAL: For EVERY root, include 'cousins' field with 3-6 related words that sh
 Text: "{text}"
 {lang_instruction}
 
-HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS:
-For words not found in standard dictionaries (invented, fantasy, neologisms):
-1. MANDATORY: Decompose the word into recognizable morphological components
-2. Analyze each component (prefix, root, suffix) separately for etymological origins
-3. Treat compound unknown words as having multiple roots from different families
+HANDLING UNKNOWN/INVENTED/NEOLOGISM WORDS (MANDATORY FOR ALL UNKNOWN WORDS):
+For ANY word not in standard dictionaries - you MUST provide analysis:
+1. MANDATORY: Decompose into syllables/morphemes and find phonetic matches
+2. Match each component to roots from ANY language (Indo-European, Semitic, Turkic, Japanese, Bantu, etc.)
+3. Use phonetic resemblance to identify possible origins across world languages
 4. Examples:
-   - "candidatus" → "candid-" (Latin candidus = white, pure) + "-atus" (Latin suffix = characterized by)
-   - "creoptycantherium" → "creo-" (Latin) + "pty-" (Greek) + "canth-" (Greek) + "-erium" (Greek)
-   - "titatrustru" → "tita-" (possibly Greek Titan) + "tru-" (possibly Germanic) + "-stru" (possibly Latin struere = build)
-5. ALWAYS provide component analysis - never return empty for unknown words
-6. Add to compounds array if multiple clear roots from different families are identified
+   - "Kuru" → "kur-" (Sanskrit "kuru" = do/make, or Turkish "kuru" = dry)
+   - "Burida" → "bur-" (Turkish "burun" = nose/tip) + "-ida" (Greek feminine suffix)
+   - "Tantui" → "tan-" (Chinese "tán" = talk/altar) + "tui" (Chinese "tuī" = push/infer)
+   - "Baratu" → "bar-" (Semitic "bar" = son) + "-atu" (Akkadian/Sumerian suffix)
+5. PHONETIC APPROACH: If no clear match, break into consonant-vowel patterns and match to closest sounds
+6. NEVER return empty results - EVERY word must have at least one root identified
+7. Add to compounds array when multiple distinct roots are identified
 
 Guidelines:
 1. GO DEEP & BE DIVERSE: Do not stop at Latin or Old French. Trace words back to their most ancient origins:
@@ -442,13 +455,17 @@ REQUIRED: Each root MUST include 'cousins' - a list of 3-6 related words (cognat
 Text: "{text}"
 {lang_instruction}
 
-HANDLING UNKNOWN/INVENTED WORDS:
-For unrecognized or invented words:
-1. MANDATORY: Break down into component parts (prefix + root + suffix)
-2. Identify the etymological origin of each recognizable component
-3. Example: "bernetismo" → "bernet" (Germanic "bern" = bear) + "ismo" (Latin/Greek = doctrine)
-4. ALWAYS attempt decomposition - never return empty results
-5. If multiple roots detected, add to compounds array
+HANDLING UNKNOWN/INVENTED WORDS (NO EMPTY RESULTS ALLOWED):
+For ANY unrecognized or invented word - analysis is MANDATORY:
+1. REQUIRED: Break into syllables and match phonetically to roots from ANY language family
+2. Use phonetic resemblance to identify possible origins (Indo-European, Semitic, Asian, African, etc.)
+3. Examples:
+   - "Birum" → "bir-" (Turkish/Germanic phonetic match) + "-um" (Latin neuter)
+   - "Babam" → "baba-" (universal "father" sound across languages) + "-m" (accusative/possessive)
+   - "Tukira" → "tuk-" (Turkic/Slavic phonetic) + "-ira" (Latin/Slavic feminine)
+4. NEVER return empty - EVERY word must have analysis
+5. Add to compounds array if multiple clear roots identified
+6. WORST CASE: Describe phonetic pattern and provide closest known root matches
 
 Guidelines:
 1. STAY RECOGNIZABLE: Prioritize recognizable roots (e.g., use Latin 'memor' or Greek 'mnemo or mne' for 'memory' rather than the deep PIE '*men-').
@@ -561,6 +578,36 @@ Return ONLY valid JSON. Do not include comments in the JSON.
             
             result["roots"] = filtered_roots
             print(f"✓ Validation: {len(filtered_roots)}/{original_count} roots passed (duplicates removed)")
+        
+        # SAFETY NET: If no roots found, create phonetic-based analysis for each word
+        if not result or not result.get("roots") or len(result.get("roots", [])) == 0:
+            print("⚠️ No roots returned by LLM - creating phonetic fallback analysis")
+            words = text.split()[:10]  # Analyze up to 10 words
+            fallback_roots = []
+            
+            for word in words:
+                if len(word) < 2:
+                    continue
+                    
+                # Create a basic phonetic analysis
+                word_lower = word.lower().strip('.,!?;:')
+                # Extract first syllable as potential root
+                if len(word_lower) >= 4:
+                    root_part = word_lower[:len(word_lower)//2]
+                else:
+                    root_part = word_lower
+                
+                fallback_roots.append({
+                    "root": f"{root_part}-",
+                    "meaning": f"phonetic component from constructed/unknown word",
+                    "family": "Unknown/Constructed",
+                    "etymology_path": f"Word '{word}' analyzed phonetically: '{root_part}' may resemble roots from various language families (Indo-European, Semitic, Turkic, or other). Exact etymology unclear - possibly invented or from an unidentified source language.",
+                    "in_poem": [word],
+                    "cousins": ["(phonetic analysis)", "(etymology unclear)"]
+                })
+            
+            result = {"roots": fallback_roots, "compounds": []}
+            print(f"✓ Created {len(fallback_roots)} fallback phonetic roots")
         
         return result
     except Exception as e:

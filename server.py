@@ -6,15 +6,48 @@ A FastAPI server that provides etymological root tracing and visualization.
 import os
 import uvicorn
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List, Optional
 from dotenv import load_dotenv
+import tempfile
 
 from llm_utils import trace_roots_with_llm, find_amphibians_with_llm
+
+# Transcription mode prompts
+TRANSCRIPTION_PROMPTS = {
+    "phonetic": {
+        "system_message": (
+            "You are a transcription expert. Transcribe only the spoken words you hear, without any timecodes, interpretations, or non-speech annotations. Do not include any labels, headers, or mode indicators."
+        ),
+        "user_prompt": (
+            "Transcribe only the actual spoken words you hear. "
+            "Do NOT include: mode labels (like [Phonetic], [Translation], etc.), timecodes, timestamps, brackets, parentheses, interpretations of sounds (like breathing, humming, background noise), or any annotations. "
+            "Do NOT add any headers, labels, or formatting. "
+            "Only output the words that are spoken, exactly as they sound. "
+            "Provide a clean, plain text transcription of the spoken words only - nothing else."
+        ),
+    },
+    "translation": {
+        "system_message": (
+            "You are a skilled translator. Listen to the audio and translate the spoken content into English as accurately as possible, preserving the original meaning."
+        ),
+        "user_prompt": (
+            "Translate the audio you hear into English. Focus on conveying the meaning accurately and naturally. Provide only the English translation of all spoken words."
+        ),
+    },
+    "phrase": {
+        "system_message": (
+            "You are a language learning assistant. Listen to the audio and provide a simple phrase in English that captures the essence of what is being said."
+        ),
+        "user_prompt": (
+            "From the audio you hear, extract a simple English phrase that summarizes the main idea. Keep it concise and easy to understand. Provide only the English phrase."
+        ),
+    },
+}
 
 # Load environment variables
 load_dotenv()
@@ -139,6 +172,147 @@ async def find_amphibians(request: AmphibianRequest):
     except Exception as e:
         print(f"Error finding amphibians: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/transcribe_audio")
+async def transcribe_audio(audio: UploadFile = File(...), mode: str = "phonetic"):
+    """
+    Transcribe audio file with different modes.
+    Uses Gemini API to process audio with detailed transcription.
+    
+    Args:
+        audio: Audio file (webm, mp3, wav, etc.)
+        mode: Transcription mode - "phonetic", "translation", or "phrase"
+    
+    Returns:
+        Dict with 'transcription' containing the text and 'mode' indicating the type
+    """
+    print(f"Transcribing audio file: {audio.filename} (mode: {mode})")
+    
+    # Validate mode
+    if mode not in TRANSCRIPTION_PROMPTS:
+        mode = "phonetic"
+        print(f"Invalid mode, defaulting to: {mode}")
+    
+    # Get API key from environment
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    
+    if not api_key:
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    try:
+        # Save uploaded file temporarily
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.webm') as temp_file:
+            content = await audio.read()
+            temp_file.write(content)
+            temp_path = temp_file.name
+        
+        print(f"Saved audio to temp file: {temp_path} ({len(content)} bytes)")
+        print(f"Audio content type: {audio.content_type}")
+        
+        # Check if file is empty
+        if len(content) < 100:
+            raise Exception(f"Audio file too small ({len(content)} bytes). Recording may have failed.")
+        
+        try:
+            # Import Google Generative AI (old SDK for file upload compatibility)
+            import google.generativeai as genai
+            
+            genai.configure(api_key=api_key)
+            
+            # Try to get file info to debug
+            try:
+                with open(temp_path, 'rb') as f:
+                    first_bytes = f.read(20)
+                    print(f"First 20 bytes of file: {first_bytes.hex()}")
+            except Exception as debug_error:
+                print(f"Debug read error: {debug_error}")
+            
+            # Upload the audio file with mime type
+            print("Uploading audio file to Gemini...")
+            try:
+                # Specify mime type explicitly
+                uploaded_file = genai.upload_file(
+                    temp_path,
+                    mime_type="audio/webm"
+                )
+                print(f"File uploaded: {uploaded_file.name}")
+                print(f"File URI: {uploaded_file.uri}")
+                print(f"File mime type: {uploaded_file.mime_type}")
+                print(f"File state: {uploaded_file.state.name}")
+            except Exception as upload_error:
+                print(f"Upload error details: {upload_error}")
+                raise
+            
+            # Wait for file to be processed (max 30 seconds)
+            import time
+            max_wait = 30
+            wait_time = 0
+            while uploaded_file.state.name == "PROCESSING":
+                if wait_time >= max_wait:
+                    raise Exception(f"File processing timeout after {max_wait} seconds")
+                time.sleep(2)
+                wait_time += 2
+                uploaded_file = genai.get_file(uploaded_file.name)
+                print(f"File state after {wait_time}s: {uploaded_file.state.name}")
+            
+            if uploaded_file.state.name == "FAILED":
+                # Get more details about the failure
+                print(f"File state details: {uploaded_file}")
+                print(f"File error: {getattr(uploaded_file, 'error', 'No error details')}")
+                raise Exception(f"File processing failed. State: {uploaded_file.state.name}. This may be due to unsupported audio format or corrupted file.")
+            
+            print(f"File processed successfully, generating {mode} transcription...")
+            
+            # Get the appropriate prompt based on mode
+            prompt_config = TRANSCRIPTION_PROMPTS[mode]
+            system_msg = prompt_config["system_message"]
+            user_prompt = prompt_config["user_prompt"]
+            
+            # Combine system message and user prompt
+            full_prompt = f"{system_msg}\n\n{user_prompt}"
+            
+            print(f"Using prompt: {full_prompt[:100]}...")
+            
+            # Generate transcription using the model with system instruction
+            model = genai.GenerativeModel(
+                "gemini-2.5-flash",
+                system_instruction=system_msg
+            )
+            response = model.generate_content([uploaded_file, user_prompt])
+            
+            transcription = response.text.strip()
+            
+            # Clean up any mode labels that might have been added
+            # Remove patterns like [Phonetic], [Translation], etc. at the start
+            import re
+            transcription = re.sub(r'^\s*\[(Phonetic|Translation|Phrase|Audio)\]\s*', '', transcription, flags=re.IGNORECASE)
+            transcription = transcription.strip()
+            
+            print(f"Transcription complete: {len(transcription)} characters")
+            print(f"First 200 chars: {transcription[:200]}")
+            
+            # Clean up uploaded file from Gemini
+            try:
+                genai.delete_file(uploaded_file.name)
+                print("Cleaned up Gemini file")
+            except Exception as cleanup_error:
+                print(f"Warning: Could not delete file: {cleanup_error}")
+            
+            return {
+                "transcription": transcription,
+                "mode": mode
+            }
+            
+        finally:
+            # Clean up temporary file
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+                print("Cleaned up temp file")
+    
+    except Exception as e:
+        print(f"Error transcribing audio: {e}")
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
 
 
 @app.get("/health")
