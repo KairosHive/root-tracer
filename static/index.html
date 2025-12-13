@@ -181,7 +181,58 @@
         let expandedRoots = new Set(); // Track which roots have been expanded
         let currentSimulation = null; // Store current simulation
         
-        // Generate mock violin plot data with random variations
+        // Generate violin plot data based on actual root proportions
+        function generateViolinDataFromRoots() {
+            if (!currentRoots || currentRoots.length === 0) {
+                // Return empty data if no roots available
+                return [];
+            }
+            
+            // Count roots by family
+            const familyCounts = {};
+            const totalRoots = currentRoots.length;
+            
+            currentRoots.forEach(r => {
+                const family = r.family || 'Unknown';
+                familyCounts[family] = (familyCounts[family] || 0) + 1;
+            });
+            
+            // Convert to array with proportions and colors
+            const familyData = Object.entries(familyCounts).map(([family, count]) => {
+                const proportion = count / totalRoots;
+                const color = getFamilyColor(family);
+                
+                // Generate distribution points using kernel density estimation
+                const mean = proportion;
+                const std = Math.max(0.02, Math.min(0.12, proportion * 0.4)); // Std based on proportion
+                
+                const points = [];
+                for (let i = 0; i < 100; i++) {
+                    const x = i / 99; // 0 to 1
+                    // Gaussian distribution
+                    const density = (1 / (std * Math.sqrt(2 * Math.PI))) * 
+                                  Math.exp(-0.5 * Math.pow((x - mean) / std, 2));
+                    points.push({ x, density: density * std * 3 }); // Scale for visibility
+                }
+                
+                return { 
+                    name: family, 
+                    color: color,
+                    proportion: proportion,
+                    count: count,
+                    points: points,
+                    mean: mean,
+                    std: std
+                };
+            });
+            
+            // Sort by proportion (descending) for better visualization
+            familyData.sort((a, b) => b.proportion - a.proportion);
+            
+            return familyData;
+        }
+        
+        // Generate mock violin plot data with random variations (fallback when no roots)
         function generateMockViolinData() {
             const families = [
                 { name: 'Latin', color: '#f87171', baseWeight: 0.25 },
@@ -222,7 +273,10 @@
             const plotWidth = width - margin.left - margin.right;
             const plotHeight = height - margin.top - margin.bottom;
             
-            const data = generateMockViolinData();
+            // Use actual root data if available, otherwise use mock data
+            const data = (currentRoots && currentRoots.length > 0) ? 
+                         generateViolinDataFromRoots() : 
+                         generateMockViolinData();
             
             // Scales
             const xScale = d3.scaleBand()
@@ -285,11 +339,12 @@
                 .call(xAxis)
                 .selectAll("text")
                 .attr("fill", "#d97706")
-                .attr("font-size", "9px")
-                .style("text-anchor", "end")
-                .attr("dx", "-.8em")
-                .attr("dy", ".15em")
-                .attr("transform", "rotate(-45)");
+                .attr("font-size", "14px")
+                .attr("font-weight", "600")
+                .style("text-anchor", "middle")
+                .attr("dx", "0")
+                .attr("dy", ".8em")
+                .attr("transform", "rotate(0)");
             
             g.select(".y-axis")
                 .transition(t)
@@ -322,6 +377,23 @@
             
             // Update all violins (enter + update)
             const violinUpdate = violinEnter.merge(violinGroups);
+            
+            // Add tooltip support
+            const violinTooltip = d3.select('body').selectAll('.violin-tooltip').data([null]);
+            const violinTooltipEnter = violinTooltip.enter()
+                .append('div')
+                .attr('class', 'violin-tooltip')
+                .style('position', 'absolute')
+                .style('background', 'rgba(0, 0, 0, 0.8)')
+                .style('color', '#fbbf24')
+                .style('padding', '8px 12px')
+                .style('border-radius', '4px')
+                .style('font-size', '12px')
+                .style('pointer-events', 'none')
+                .style('opacity', 0)
+                .style('z-index', 1000);
+            
+            const violinTooltipMerged = violinTooltipEnter.merge(violinTooltip);
             
             violinUpdate.each(function(family) {
                 const x = xScale(family.name);
@@ -379,26 +451,56 @@
                     .attr("stroke", "#fbbf24")
                     .attr("stroke-width", 3)
                     .attr("stroke-linecap", "round");
+                
+                // Add hover effects with tooltip
+                d3.select(this)
+                    .style("cursor", "pointer")
+                    .on("mouseenter", function(event) {
+                        d3.select(this).select(".violin-right")
+                            .transition().duration(200)
+                            .attr("fill-opacity", 0.8)
+                            .attr("stroke-width", 3);
+                        d3.select(this).select(".violin-left")
+                            .transition().duration(200)
+                            .attr("fill-opacity", 0.8)
+                            .attr("stroke-width", 3);
+                        
+                        // Show tooltip with count and proportion
+                        const tooltipContent = family.count ? 
+                            `<strong>${family.name}</strong><br/>Count: ${family.count}<br/>Proportion: ${(family.proportion * 100).toFixed(1)}%` :
+                            `<strong>${family.name}</strong><br/>Proportion: ${(family.mean * 100).toFixed(1)}%`;
+                        
+                        violinTooltipMerged
+                            .html(tooltipContent)
+                            .style("left", (event.pageX + 10) + "px")
+                            .style("top", (event.pageY - 10) + "px")
+                            .transition().duration(200)
+                            .style("opacity", 1);
+                    })
+                    .on("mouseleave", function() {
+                        d3.select(this).select(".violin-right")
+                            .transition().duration(200)
+                            .attr("fill-opacity", 0.6)
+                            .attr("stroke-width", 2);
+                        d3.select(this).select(".violin-left")
+                            .transition().duration(200)
+                            .attr("fill-opacity", 0.6)
+                            .attr("stroke-width", 2);
+                        
+                        violinTooltipMerged
+                            .transition().duration(200)
+                            .style("opacity", 0);
+                    });
             });
             
             // Remove old violins
             violinGroups.exit().remove();
         }
         
-        // Render on load
-        setTimeout(() => renderViolinPlot(false), 100);
+        // Don't render on load - keep empty until roots are traced
+        // setTimeout(() => renderViolinPlot(false), 100);
         
-        // Update violin plot when text changes
-        let textUpdateTimeout;
-        document.getElementById('text-input').addEventListener('input', function(e) {
-            // Debounce updates to avoid excessive re-renders
-            clearTimeout(textUpdateTimeout);
-            textUpdateTimeout = setTimeout(() => {
-                if (e.target.value.trim().length > 0) {
-                    renderViolinPlot(true); // Animate the update
-                }
-            }, 500); // Wait 500ms after user stops typing
-        });
+        // Removed text input listener - violin plot only updates when roots are traced
         
         // Update density value display (percentage)
         document.getElementById('word-density').addEventListener('input', function(e) {
@@ -753,6 +855,9 @@
                 });
 
                 renderGraph(currentNodes, currentLinks);
+                
+                // Update violin plot with actual root data
+                renderViolinPlot(true);
                 
             } catch (e) {
                 console.error(e);
