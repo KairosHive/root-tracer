@@ -119,7 +119,7 @@
             <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#c084fc]"></span> PIE</div>
             <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#fb923c]"></span> Romance</div>
             <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f472b6]"></span> Semitic</div>
-            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a78bfa]"></span> Indo-Iranian</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#a78bfa]"></span> Sanskrit</div>
             <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#78716c]"></span> Unknown</div>
         </div>
 
@@ -221,6 +221,9 @@
             
             // Create SVG if it doesn't exist
             if (svg.empty()) {
+                // Clear any placeholder content
+                d3.select("#violin-plot-container").html('');
+                
                 svg = d3.select("#violin-plot-container")
                     .append("svg")
                     .attr("width", "100%")
